@@ -13,9 +13,9 @@ namespace forehead
 class Effects
 {
 public:
-    static constexpr int count = 13;
-    static constexpr const char* names[count] = { "ROOM", "CHAMBER", "HALL", "PLATE", "SPRING", "SHIMMER", "SPACE", "DELAY", "PING PONG", "SLIP", "CRUSH 12", "CRUSH 8", "CRUSH 4" };
-    static constexpr int firstDelay = 7, slipType = 9, firstCrush = 10;
+    static constexpr int count = 11;
+    static constexpr const char* names[count] = { "ROOM", "CHAMBER", "HALL", "PLATE", "SPRING", "SHIMMER", "SPACE", "DELAY", "PING PONG", "SLIP", "CRUSH" };
+    static constexpr int firstDelay = 7, slipType = 9, crushType = 10;
 
     void prepare (double rate)
     {
@@ -68,9 +68,9 @@ public:
     }
 
 private:
-    static constexpr float trims[count] = { 1, 1, 1, 1.8f, 1, 1, 1, 1, 1, .75f, 1, 1, 1 }; // so that they come out about as loud as each other on a voice
+    static constexpr float trims[count] = { 1, 1, 1, 1.8f, 1, 1, 1, 1, 1, .75f, 1 }; // so that they come out about as loud as each other on a voice
 
-    static bool repeats (int t) { return t >= firstDelay && t < firstCrush; }
+    static bool repeats (int t) { return t >= firstDelay && t < crushType; }
     rumination::Frame crushed (rumination::Frame f)
     {
         crush.tick (f.left, f.right);
@@ -96,7 +96,7 @@ private:
             spaces.set ({ (float) std::pow (2., .5 * turn), (float) std::pow (2., turn), -1.f, .5f, .4f, type + 1, false });
         }
         else if (type < slipType) echo.set ({ (float) delaySeconds (length), .5f, type == firstDelay ? 0.f : 1.f, .7f, .15f, false });
-        else if (type >= firstCrush) crush.set (type == firstCrush ? 12 : type == firstCrush + 1 ? 8 : 4, crushHz (length));
+        else if (type == crushType) crush.set (crushHz (length));
         else slip.set ({ (float) slipSeconds (length), .35f, 0.f, .8f, .6f, 0, 4, false });
     }
 
