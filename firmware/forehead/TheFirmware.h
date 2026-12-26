@@ -80,7 +80,7 @@ public:
 #ifndef RUNR_MODULE // there is no log on the module, and no room to spare
     void describe (char* text, size_t size) const override
     {
-        static const char* const steps[] = { "position", "size", "pitch", "direction" };
+        static const char* const steps[] = { "size", "position", "pitch", "direction" };
         const auto& s = panel.state();
         size_t used = 0;
         const auto add = [&] (const char* how, auto... what) { if (used < size) used += (size_t) std::snprintf (text + used, size - used, how, what...); };

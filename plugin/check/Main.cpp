@@ -70,6 +70,7 @@ int main (int argc, char** argv)
     say (juce::exactlyEqual (two.pos, deaf.pos), "it takes no notice of another MIDI channel");
     channel (10);
 
+    press (cc::press + 1); // Size to Position
     look();
     const auto before = two;
     for (int k = 0; k < 40; ++k) { send (cc::knob + 1, 1); play (.02, false); }
@@ -85,13 +86,13 @@ int main (int argc, char** argv)
     play (.03, false);
     press (cc::press + 1);
     look();
-    say (step == 1 && juce::exactlyEqual (two.pos, still.pos) && juce::exactlyEqual (two.z, still.z), "a press that nudges the knob changes nothing but the step");
+    say (step == 2 && juce::exactlyEqual (two.pos, still.pos) && juce::exactlyEqual (two.z, still.z), "a press that nudges the knob changes nothing but the step");
 
     const auto clicks = [&] (int number, int times) { for (int k = 0; k < times; ++k) press (number); };
     const auto spin = [&] (int number, int by, int times) { for (int k = 0; k < times; ++k) { send (number, by & 127); play (.03, false); } play (.3, false); };
     forehead::State now;
     const auto see = [&] { play (.05, false); inside ([&] (auto& p) { now = p.state(); }); return now.heads[1]; };
-    clicks (cc::press + 1, 2); // Size to Direction
+    press (cc::press + 1); // Pitch to Direction
     spin (cc::knob + 1, -6, 4);
     look();
     int down = 0;

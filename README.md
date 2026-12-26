@@ -90,7 +90,7 @@ ForeHead was sketched in the browser first, where a change takes minutes. That w
 
 One recording, four heads, everything on one screen. Each column of the panel is one head: a knob, a light and a volume.
 
-- **Turn** a silver knob to change its own head. **Click** any of them to step all four through Position, Size, Pitch and Direction.
+- **Turn** a silver knob to change its own head. **Click** any of them to step all four through Size, Position, Pitch and Direction.
 - **Record** starts and stops, by hand or when a sound is loud enough. **Hold Clear** for a second to empty it.
 - **The small button** goes to Jacks (what each CV input does: move something, play the head at a volt an octave, or trigger it), Outputs (A, B or both for each head), Colour, Space, and back.
 - **Colour, then Space,** the small button's third and fourth pages. Colour changes the sound of each head on its own: saturation, a crusher or one of three filters. Space comes after it and is shared: six reverbs, three delays and a pitch shifter. One of each at a time, with its own amount for each head.

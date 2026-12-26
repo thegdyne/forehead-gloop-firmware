@@ -350,7 +350,7 @@ public:
     bool inSetup() const { return page != playing; }
     const State& state() const { return now; }
     const HeadSet& headSet (int i) const { return head[i]; }
-    int stepNow() const { return step; }  // 0 position, 1 size, 2 pitch, 3 direction
+    int stepNow() const { return step; }  // 0 size, 1 position, 2 pitch, 3 direction
     int pageNow() const { return page; }  // 0 playing, 1 jacks, 2 outputs, 3 colour, 4 space
     int effectNow (int q) const { return effect[q].type; } // of Colour, 0, or Space, 1
 
@@ -358,7 +358,7 @@ public:
 
 private:
     enum { playing, jacks, outputs, colour, space };
-    enum { position, size, pitch, direction };
+    enum { size, position, pitch, direction }; // the order a click goes through them
 
     static constexpr double kLeast = .03; // the least of an effect there is, besides none
     static double keep (double v, double a, double b) { return std::min (b, std::max (a, v)); }
@@ -580,7 +580,7 @@ private:
         }
         else
         {
-            static const char* const names[] = { "POSITION", "SIZE", "PITCH", "DIRECTION" };
+            static const char* const names[] = { "SIZE", "POSITION", "PITCH", "DIRECTION" };
             std::snprintf (t, sizeof (t), "%s %d", names[step], touched + 1);
             text (t, 1, 0);
             const auto& h = head[touched];
