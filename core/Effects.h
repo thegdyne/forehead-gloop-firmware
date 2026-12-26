@@ -1,9 +1,10 @@
 // The effects: Colour, which changes the sound of each head on its own, and then Space, which all the heads share.
 // Each is one box with two controls: which, and its one setting, from 0 to 1. The reverbs, delay and Slip are Rumination Lab's,
-// from core/library. Tape Echo, Heat and Crush are grown from Noise Engine's.
+// from core/library. Tape Echo, Heat and Crush are grown from Noise Engine's. The filters are this firmware's own.
 // The browser sketch runs this very file (sketch/effects.cc).
 #pragma once
 #include "Crush.h"
+#include "Filter.h"
 #include "Heat.h"
 #include "TapeEcho.h"
 #include "library/rumination-lab/sound/Echo.h"
@@ -17,11 +18,13 @@ namespace forehead
 class Colour
 {
 public:
-    enum Type { heating, crushing, count };
-    static constexpr const char* names[count] = { "HEAT", "CRUSH" };
-    static constexpr double usual[count] = { .5, .55 };
+    enum Type { heating, crushing, lowPass, highPass, bandPass, count };
+    static constexpr const char* names[count] = { "HEAT", "CRUSH", "LOW PASS", "HIGH PASS", "BAND PASS" };
+    static constexpr double usual[count] = { .5, .55, .35, .35, .35 };
     static constexpr int heads = 4;
     static double crushHz (double x) { return 500 * std::pow (88.2, x); }
+    // Heat and Crush are mixed in by a head's amount. A filter replaces the sound, and the amount is how far it closes.
+    static float mix (int type, float amount) { return type < lowPass ? amount : std::min (1.f, amount * 20); }
 
     void prepare (double rate)
     {
@@ -29,6 +32,11 @@ public:
         heat.prepare (rate);
         crush.prepare (rate);
         crush.set (crushHz (amounts[crushing]));
+        for (int k = lowPass; k < count; ++k)
+        {
+            filter[k - lowPass].set (amounts[k]);
+            filter[k - lowPass].prepare (rate, (Filter::Kind) (k - lowPass));
+        }
         step = (float) (1 / (.012 * rate));
     }
     void set (int newType, double amount)
@@ -37,27 +45,42 @@ public:
         amount = std::clamp (amount, 0., 1.);
         if (amount == amounts[type]) return;
         amounts[type] = amount;
-        if (type == heating) heat.set (amount); else crush.set (crushHz (amount));
+        if (type == heating) heat.set (amount);
+        else if (type == crushing) crush.set (crushHz (amount));
+        else filter[type - lowPass].set (amount);
     }
-    void process (float* const* sound, int n) // each head's own, in place
+    void process (float* const* sound, const float* turned, int n) // each head's own, in place, and how far each is turned up
     {
+        for (auto& f : filter)
+            for (int k = 0; k < heads; ++k) f.close (k, turned[k]);
         for (int i = 0; i < n; ++i)
         {
-            across = std::clamp (across + (type == crushing ? step : -step), 0.f, 1.f); // from one to the other without a gap
-            float a[heads], b[heads];
-            for (int k = 0; k < heads; ++k) a[k] = b[k] = sound[k][i];
-            if (across < 1) heat.tick (a, heads);
-            if (across > 0) crush.tick (b, heads);
-            for (int k = 0; k < heads; ++k) sound[k][i] = a[k] * (1 - across) + b[k] * across;
+            float in[heads], sum[heads] = {}, all = 0;
+            for (int k = 0; k < heads; ++k) in[k] = sound[k][i];
+            for (int t = 0; t < count; ++t) // from one to the other without a gap
+            {
+                if (t == type && t >= lowPass && share[t] <= 0) filter[t - lowPass].clear();
+                share[t] = std::clamp (share[t] + (t == type ? step : -step), 0.f, 1.f);
+                if (share[t] <= 0) continue;
+                float a[heads];
+                for (int k = 0; k < heads; ++k) a[k] = in[k];
+                if (t == heating) heat.tick (a, heads);
+                else if (t == crushing) crush.tick (a, heads);
+                else filter[t - lowPass].tick (a);
+                for (int k = 0; k < heads; ++k) sum[k] += a[k] * share[t];
+                all += share[t];
+            }
+            for (int k = 0; k < heads; ++k) sound[k][i] = sum[k] / all;
         }
     }
 
 private:
     Heat heat;
     Crush crush;
+    Filter filter[3];
     int type = heating;
-    double amounts[count] = { usual[0], usual[1] };
-    float across = 0, step = .002f;
+    double amounts[count] = { usual[0], usual[1], usual[2], usual[3], usual[4] };
+    float share[count] = { 1 }, step = .002f;
 };
 
 class Space

@@ -4,7 +4,7 @@
 namespace
 {
 struct Both { forehead::Colour colour; forehead::Space space; };
-float block[8][128]; // the four heads, then what goes into the space, left and right, and what comes out
+float block[9][128]; // the four heads, then what goes into the space, left and right, and what comes out. Then how far each head is turned up
 }
 extern "C"
 {
@@ -20,7 +20,7 @@ EXPORT ("set") void set (Both* e, int which, int type, double amount) { which ? 
 EXPORT ("colour") void colour (Both* e, int n)
 {
     float* const heads[] = { block[0], block[1], block[2], block[3] };
-    e->colour.process (heads, n);
+    e->colour.process (heads, block[8], n);
 }
 EXPORT ("space") void space (Both* e, int n) { e->space.process (block[4], block[5], block[6], block[7], n); }
 }

@@ -26,7 +26,7 @@ The looper, the controls and the screen are written once in C++, in `core`, and 
 
 One recording, four heads, everything on one screen. Each column of the panel is one head: a knob, a light and a volume.
 
-- **Turn** a silver knob to change its own head. **Click** any of them to step all four through Position, Size and Pitch.
+- **Turn** a silver knob to change its own head. **Click** any of them to step all four through Position, Size, Pitch and Direction.
 - **Record** starts and stops, by hand or when a sound is loud enough. **Hold Clear** for a second to empty it.
 - **The small button** goes to Jacks (what each CV input moves), Outputs (A, B or both for each head), Colour, Space, and back.
 - **Colour, then Space,** the small button's third and fourth pages, for now only in the sketch. Colour changes the sound of each head on its own: saturation or a crusher. Space comes after it and is shared: seven reverbs, three delays and a pitch shifter. One of each at a time, with its own amount for each head.
