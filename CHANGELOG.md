@@ -10,3 +10,5 @@ The first release.
 - **Make your own:** copy the example, and drop the file it makes on the window.
 
 Not yet: ForeHead for the real module.
+
+Unofficial. Not made or supported by Cutlasses.

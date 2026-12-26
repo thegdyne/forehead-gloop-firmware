@@ -249,6 +249,7 @@ void Editor::words (juce::Graphics& g) const // everything in the trays that nev
         put (rows[i][0], x, y, 120, 18, soft);
         put (rows[i][1], x + (i % 2 ? 84.f : 104.f), y, 90, 18, white);
     }
+    put ("Unofficial. Not made or supported by Cutlasses.", left, 713, 290, 15, soft);
     put ("CC numbers. The encoders send how far they turned", middle, 713, 330, 15, faint);
 }
 
