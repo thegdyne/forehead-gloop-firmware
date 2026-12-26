@@ -405,6 +405,11 @@ private:
         h.at = to;
         h.flat = h.whole; // the fade keeps the shape it started with
     }
+    static float quarter (float q) // the sine, for a quarter turn only: right to a millionth, and much quicker
+    {
+        const float s = q * q;
+        return q * (.99999661f + s * (-.16664824f + s * (.00830629f + s * -.00018363f)));
+    }
     static double first (const Head& h) { return h.back ? h.end - 1 : h.start; }
     static bool reaches (const JackSet& d, int i) { return d.head == i || d.head == kHeads; }
     // Record, once there is a loop, switches looping off and on, for every head. On, they all loop, and a trigger starts its head
@@ -519,8 +524,8 @@ private:
         if (h.fading)
         {
             const float a = 1 - (float) h.fading / (float) h.fadeLength, q = a * (float) M_PI_2;
-            in = h.flat ? a : std::sin (q);
-            out = h.flat ? 1 - a : std::cos (q);
+            in = h.flat ? a : quarter (q);
+            out = h.flat ? 1 - a : quarter ((float) (M_PI / 2) - q);
         }
         if (h.active)
         {

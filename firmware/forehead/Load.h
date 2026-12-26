@@ -1,4 +1,5 @@
-// What the load check plays (gloop/load/load.cpp): every effect on all four heads, then every Colour with every Space.
+// What the load check plays (gloop/load/load.cpp): every effect on all four heads, every Colour with every Space, and then the busiest things a
+// pair of hands and four jacks can do to them.
 #pragma once
 #include "Effects.h"
 #include <functional>
@@ -8,11 +9,10 @@
 namespace
 {
 struct Player;
-struct Load { std::string name; std::function<bool (Player&)> play; };
+struct Load { std::string name; std::function<bool (Player&)> play; std::function<void (Player&)> during = {}; };
 template <typename P> void begin (P& p) // four seconds of loop, and all four heads up
 {
     for (int k = 0; k < 4; ++k) p.gloop.pot (k, .5f);
-    p.wait (3);
     p.record();
     p.wait (2);
     p.record();
@@ -55,6 +55,42 @@ template <typename P = Player> std::vector<Load> list()
     for (auto s : spaces) add (s, nullptr, s);
     for (auto c : colours)
         for (auto s : spaces) add (std::string (c) + " + " + s, c, s);
+
+    // Two octaves up, something quick in every jack, and a hand on the length
+    for (auto s : spaces)
+        all.push_back ({ std::string ("BUSY, ") + s, [=] (Player& q) {
+            auto& p = static_cast<P&> (q);
+            if (! setUp (p, forehead::Colour::names[forehead::Colour::bandPass], s, true)) return false;
+            for (int i = 0; i < 4; ++i) p.menu(); // to the Space page, and its setting
+            p.click (0);
+            p.click (0);
+            return p.jacks = true;
+        }, [] (Player& q) {
+            auto& p = static_cast<P&> (q);
+            for (int i = 0; i < 16; ++i) { p.turn (0, i / 4 % 2 ? 3 : -3); p.wait (.1); }
+        } });
+    for (const int page : { 3, 4 }) // and one effect after another
+        all.push_back ({ page == 3 ? "BUSY, CHANGING COLOUR" : "BUSY, CHANGING SPACE", [=] (Player& q) {
+            auto& p = static_cast<P&> (q);
+            if (! setUp (p, colours[0], spaces[0], false)) return false;
+            for (int i = 0; i < page; ++i) p.menu();
+            p.click (0);
+            return p.jacks = true;
+        }, [=] (Player& q) {
+            auto& p = static_cast<P&> (q);
+            for (int i = 0; i < 60; ++i) { p.turn (0, 1); p.wait (.1); }
+        } });
+    all.push_back ({ "END OF A 20 S RECORDING", [=] (Player& q) {
+        auto& p = static_cast<P&> (q);
+        p.gloop.clear (true, 0);
+        p.wait (1.5);
+        p.gloop.clear (false, 0);
+        p.wait (.3);
+        p.quiet = 1;
+        p.record();
+        p.wait (20);
+        return true;
+    }, [] (Player& q) { auto& p = static_cast<P&> (q); p.record(); p.wait (1); } });
     return all;
 }
 } // namespace

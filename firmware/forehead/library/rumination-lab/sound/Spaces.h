@@ -61,7 +61,10 @@ public:
     RUMINATION_IN float read (double ago) const noexcept
     {
         const auto whole = static_cast<std::size_t> (ago);
-        const auto a = read (whole), b = read (whole + 1);
+        const auto a = read (whole);
+        if (ago == static_cast<double> (whole))
+            return a;   // most of them, most of the time
+        const auto b = read (whole + 1);
         return a + (b - a) * static_cast<float> (ago - static_cast<double> (whole));
     }
 
@@ -455,6 +458,7 @@ public:
     void set (double size, double lowRt, double midRt, double highRt, double inputHz, double diffusion, double wobble, bool frozen) noexcept
     {
         const auto target = std::clamp (size, smallest, largest);
+        const bool there = fresh; // nothing to slide
         const auto ratio = rate / paperRate * target;
         for (std::size_t i = 0; i < parts; ++i)
         {
@@ -497,7 +501,9 @@ public:
             diffusion2 = wantDiffusion2;
             fresh = false;
         }
-        moving = static_cast<int> (20.0 / glide);
+        moving = there ? 0 : static_cast<int> (20.0 / glide);
+        glideStep = (1.0 - std::pow (1.0 - glide, glideEvery)) / glideEvery;
+        untilGlide = 0;
     }
 
     // How fast the tank drifts, in Hz (the paper's is about 1).
@@ -517,14 +523,20 @@ public:
         const auto g = static_cast<float> (glide);
         if (moving > 0) // the lengths are still on their way. Then they are there, exactly
         {
-            const bool there = --moving == 0;
+            // worked out every so often, with a straight line between
+            const bool there = --moving == 0, turn = untilGlide == 0;
+            untilGlide = turn ? glideEvery - 1 : untilGlide - 1;
+            const auto move = [&] (double& now, double want, double& by) {
+                if (turn) by = (want - now) * glideStep;
+                now = there ? want : now + by;
+            };
             for (std::size_t i = 0; i < parts; ++i)
             {
-                nowA[i] = there ? wantA[i] : nowA[i] + glide * (wantA[i] - nowA[i]);
-                nowB[i] = there ? wantB[i] : nowB[i] + glide * (wantB[i] - nowB[i]);
+                move (nowA[i], wantA[i], byLengthA[i]);
+                move (nowB[i], wantB[i], byLengthB[i]);
             }
             for (std::size_t i = 0; i < taps; ++i)
-                nowTap[i] = there ? wantTap[i] : nowTap[i] + glide * (wantTap[i] - nowTap[i]);
+                move (nowTap[i], wantTap[i], byTap[i]);
         }
         gMid += g * (wantMid - gMid);
         diffusion2 += g * (wantDiffusion2 - diffusion2);
@@ -687,6 +699,11 @@ private:
 
     static constexpr std::size_t parts = 5, taps = 14;
     std::array<double, 4> inputWhole {};
+    static constexpr int glideEvery = 16;
+    int untilGlide = 0;
+    double glideStep = 0.0;
+    std::array<double, parts> byLengthA {}, byLengthB {};
+    std::array<double, taps> byTap {};
     static constexpr std::array<double, 4> inputLength { 142.0, 107.0, 379.0, 277.0 };
     static constexpr std::array<float, 4> inputGainFull { 0.75f, 0.75f, 0.625f, 0.625f };
     // The paper's halves, with one more allpass (the fourth) in each.
@@ -748,13 +765,24 @@ public:
     void set (double level, double from, double to, int howMany, double size, double darkHz, double shape = 1.0 / 3.0) noexcept
     {
         n = static_cast<std::size_t> (std::clamp (howMany, 0, static_cast<int> (most)));
+        const std::array<double, 5> now { level, from, to, static_cast<double> (n), shape };
+        const bool same = now == placedFor; // only the size changed, so they are where they were, times that
+        placedFor = now;
         std::uint32_t seed = 0x9e3779b9u;
         for (std::size_t i = 0; i < n; ++i)
         {
+            if (same)
+            {
+                wantTap[i] = std::max (1.0, places[i] * size * rate);
+                if (fresh)
+                    taps[i] = wantTap[i];
+                continue;
+            }
             seed = seed * 1664525u + 1013904223u;
             const auto jitter = i == 0 ? 0.0 : (static_cast<double> (seed >> 8) / 16777216.0 - 0.5) * 0.6;
             const auto along = n < 2 ? 0.0 : std::clamp ((static_cast<double> (i) + jitter) / static_cast<double> (n - 1), 0.0, 1.0);
-            const auto t = (from + (to - from) * std::pow (along, shape)) * size;
+            places[i] = from + (to - from) * std::pow (along, shape);
+            const auto t = places[i] * size;
             wantTap[i] = std::max (1.0, t * rate);
             if (fresh)
                 taps[i] = wantTap[i];
@@ -763,7 +791,9 @@ public:
             gainL[i] = g * side;
             gainR[i] = g * (1.35f - side);
         }
-        moving = static_cast<int> (20.0 / glide); // twenty times the glide's own time: there, to the last thousandth of a sample
+        moving = fresh ? 0 : static_cast<int> (20.0 / glide); // twenty times the glide's own time: there, to the last thousandth of a sample
+        glideStep = (1.0 - std::pow (1.0 - glide, glideEvery)) / glideEvery;
+        untilGlide = 0;
         fresh = false;
         darkStep = onePole (darkHz, rate);
     }
@@ -778,9 +808,17 @@ public:
         left = right = 0.0f;
         if (moving > 0)
         {
+            // worked out every so often, with a straight line between
             const bool there = --moving == 0;
+            if (untilGlide == 0)
+            {
+                untilGlide = glideEvery;
+                for (std::size_t i = 0; i < n; ++i)
+                    byTap[i] = (wantTap[i] - taps[i]) * glideStep;
+            }
+            --untilGlide;
             for (std::size_t i = 0; i < n; ++i)
-                taps[i] = there ? wantTap[i] : taps[i] + glide * (wantTap[i] - taps[i]);
+                taps[i] = there ? wantTap[i] : taps[i] + byTap[i];
         }
         for (std::size_t i = 0; i < n; ++i)
         {
@@ -794,7 +832,11 @@ public:
 private:
     double rate = 48000.0, glide = 0.001;
     Line line, lineSide;
-    std::array<double, most> taps {}, wantTap {};
+    static constexpr int glideEvery = 16;
+    int untilGlide = 0;
+    double glideStep = 0.0;
+    std::array<double, most> taps {}, wantTap {}, byTap {}, places {};
+    std::array<double, 5> placedFor {};
     std::array<float, most> gainL {}, gainR {};
     std::size_t n = 0;
     float dark = 0.0f, darkSide = 0.0f, darkStep = 0.5f;
@@ -885,6 +927,8 @@ private:
         // quickly; up, it opens fully and the highs ring as long as the mids.
         const auto k = std::clamp (static_cast<double> (s.highCut), 0.0, 1.0);
         const auto toward = [k] (double mine, double dark, double open) {
+            if (k == 0.5)
+                return mine;
             return k < 0.5 ? mine * std::pow (dark / mine, 1.0 - 2.0 * k) : mine * std::pow (open / mine, 2.0 * k - 1.0);
         };
         const auto mid = space.midRt * decay;
@@ -921,7 +965,7 @@ public:
         sounding = true;
         if (cleaning)
         {
-            std::size_t room = 256;
+            std::size_t room = 128;
             bool done = tank.wipe (room);
             done = walls.wipe (room) && done;
             for (auto* c : { &cloud, &cloudSide })

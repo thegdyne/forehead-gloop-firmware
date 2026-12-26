@@ -147,7 +147,7 @@ public:
                 outL[i] = outR[i] = 0;
                 if (const int k = line (wanted); k >= 0 && wiping[k] < length (k))
                 {
-                    wipe (k, 256);
+                    wipe (k, 128);
                     continue;
                 }
                 leaving = false;

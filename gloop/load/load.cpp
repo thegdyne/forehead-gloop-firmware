@@ -18,6 +18,9 @@ struct Player
     board::Board& gloop;
     uint64_t at = 0;
     float quiet = 1;
+    bool jacks = false;      // something quick and different in each
+    double loud = 0, sum = 0; // what came out
+    bool broken = false;
     void wait (double seconds)
     {
         float in[480], a[480], b[480];
@@ -28,7 +31,18 @@ struct Player
                 const double t = (double) at++ / kRate;
                 x = (float) (quiet * .3 * std::pow (std::max (0., std::sin (t * 9)), 2) * std::sin (t * 2 * M_PI * (150 + 100 * std::floor (std::fmod (t, 3)))));
             }
-            gloop.play (in, a, b, 480, nullptr);
+            float moving[480 / runr::kJackEvery * runr::kColumns] = {};
+            if (jacks)
+                for (int i = 0; i < 480 / runr::kJackEvery; ++i)
+                    for (int k = 0; k < runr::kColumns; ++k)
+                        moving[i * runr::kColumns + k] = (float) std::sin (2 * M_PI * (3 + 4 * k) * ((double) at / kRate - (480 - i * runr::kJackEvery) / kRate));
+            gloop.play (in, a, b, 480, moving);
+            for (int i = 0; i < 480; ++i)
+                for (const float x : { a[i], b[i] })
+                {
+                    if (! (std::fabs (x) <= 1.001f)) broken = true;
+                    loud = std::max (loud, (double) std::fabs (x));
+                }
         }
     }
     void record() { gloop.record (true, 0); wait (.08); gloop.record (false, 0); wait (.08); }
@@ -42,6 +56,20 @@ struct Player
             for (int k = 0; k < runr::kColumns; ++k) turn (k, by);
             wait (.12);
         }
+    }
+    bool ready() // it has something on its screen, and it stays there
+    {
+        for (int i = 0; i < 200; ++i)
+        {
+            wait (.1);
+            const uint8_t* d = gloop.draw (0);
+            if (std::any_of (d, d + runr::kAcross * runr::kDown, [] (uint8_t x) { return x != 0; }))
+            {
+                wait (3); // a name at the start, or an effect going to sleep
+                return true;
+            }
+        }
+        return false;
     }
     bool says (const char* words) // twice the size, anywhere on the screen, light on dark or dark on light
     {
@@ -81,7 +109,7 @@ int main (int count, char** given)
     const size_t size = f ? std::fread (file.data(), 1, file.size(), f) : 0;
     if (f) std::fclose (f);
     if (! board::Board::looksRight (file.data(), size)) { std::fprintf (stderr, "error: %s isn't a Gloop's .bin\n", given[1]); return 2; }
-    const double limit = std::getenv ("LIMIT") ? std::atof (std::getenv ("LIMIT")) : 90;
+    const double limit = std::getenv ("LIMIT") ? std::atof (std::getenv ("LIMIT")) : 85;
     const char* const only = std::getenv ("ONLY");
     const char* const exact = std::getenv ("EXACT");
     const bool more = std::getenv ("MORE") != nullptr;
@@ -90,12 +118,19 @@ int main (int count, char** given)
     std::vector<float> memory (gloop->floatsNeeded ((int) kRate));
     gloop->begin ((int) kRate, memory.data(), 1);
     Player p { *gloop };
+    if (! p.ready())
+    {
+        char why[80];
+        gloop->describe (why, sizeof (why));
+        std::printf ("CAN'T TELL: it never started. %s\nIt may be asking for more memory than there is.\n", why);
+        return 3;
+    }
     begin (p);
 
     std::vector<Load> loads = list();
     if (exact) std::erase_if (loads, [&] (const Load& l) { return l.name != exact; });
     if (only) std::erase_if (loads, [&] (const Load& l) { return l.name.find (only) == std::string::npos; });
-    struct Result { double load = 0, counts[4] = {}; int went = 0; };
+    struct Result { double load = 0, loud = 0, counts[4] = {}; int went = 0, broken = 0; };
     std::vector<Result> results (loads.size());
     const size_t together = std::max (1u, std::thread::hardware_concurrency());
     struct Going { pid_t who; int from; size_t which; };
@@ -107,7 +142,9 @@ int main (int count, char** given)
         close (g.from);
         waitpid (g.who, nullptr, 0);
         const auto& r = results[g.which];
-        if (! r.went) std::printf ("%-28s  ?    the screen never said it was there\n", loads[g.which].name.c_str());
+        if (! r.went) std::printf ("%-28s   ?    COULDN'T GET THERE: the screen never showed it\n", loads[g.which].name.c_str());
+        else if (r.broken) std::printf ("%-28s %3.0f%%  BROKEN SOUND\n", loads[g.which].name.c_str(), r.load);
+        else if (r.loud < .001) std::printf ("%-28s %3.0f%%  SILENT\n", loads[g.which].name.c_str(), r.load);
         else std::printf ("%-28s %3.0f%%  %s\n", loads[g.which].name.c_str(), r.load, r.load > 100 ? "TOO MUCH" : r.load > limit ? "TOO CLOSE" : "ok");
         if (more && r.went) std::printf ("    in 48 samples: %.0f instructions, misses: %.0f code, %.0f chip, %.0f big\n", r.counts[0], r.counts[1], r.counts[2], r.counts[3]);
         std::fflush (stdout);
@@ -128,7 +165,12 @@ int main (int count, char** given)
             auto& c = board::cost;
             c.most = 0;
             const board::Cost before = c;
-            p.wait (1);
+            p.loud = 0;
+            p.broken = false;
+            if (loads[i].during) loads[i].during (p);
+            else p.wait (1);
+            r.loud = p.loud;
+            r.broken = p.broken;
             r.load = 100 * (double) c.most / 4 / kTicks;
             for (int k = 0; k < 4; ++k) r.counts[k] = (double) (c.counts[k] - before.counts[k]) / 1000;
             const bool sent = write (pipes[1], &r, sizeof (r)) == (ssize_t) sizeof (r);
@@ -139,9 +181,21 @@ int main (int count, char** given)
     }
     while (! going.empty()) collect();
 
-    int over = 0;
-    double most = 0;
-    for (const auto& r : results) over += ! r.went || r.load > limit, most = std::max (most, r.load);
-    std::printf ("\n%s: %d of %d over %.0f%%, the heaviest %.0f%%\n", over ? "FAIL" : "PASS", over, (int) results.size(), limit, most);
-    return over ? 1 : 0;
+    int over = 0, lost = 0, bad = 0;
+    size_t top = 0;
+    for (size_t i = 0; i < results.size(); ++i)
+    {
+        const auto& r = results[i];
+        if (! r.went) ++lost;
+        else if (r.broken || r.loud < .001) ++bad;
+        else if (r.load > limit) ++over;
+        if (r.load > results[top].load) top = i;
+    }
+    if (results.empty()) { std::puts ("CAN'T TELL: nothing was tried"); return 3; }
+    std::printf ("\n%d tried. The heaviest: %s, %.0f%%. The limit: %.0f%%\n", (int) results.size(), loads[top].name.c_str(), results[top].load, limit);
+    if (over) std::printf ("FAIL: %d too heavy\n", over);
+    if (bad) std::printf ("FAIL: %d silent or broken\n", bad);
+    if (lost) std::printf ("CAN'T TELL: %d couldn't be reached, so they weren't measured. The check needs looking at, not the effects\n", lost);
+    if (! over && ! bad && ! lost) std::puts ("PASS");
+    return over || bad ? 1 : lost ? 3 : 0;
 }
