@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- The rendered panel put together, to judge before it goes in the plugin. Open it from this folder, after rendering. -->
+<html lang="en"><meta charset="utf-8"><title>ForeHead Gloop panel, preview</title>
+<style>
+body{margin:0;background:#111;color:#fff;font:18px system-ui,sans-serif}
+canvas{display:block;width:100%;max-width:1764px;margin:auto}
+p{max-width:1764px;margin:14px auto;padding:0 16px;display:flex;gap:28px;align-items:center;flex-wrap:wrap}
+input[type=range]{width:300px}
+</style>
+<canvas id="c"></canvas>
+<p><label>Turn the knobs <input id="turn" type="range" min="0" max="1" step="0.001" value="0.5"></label>
+<label><input id="lit" type="checkbox" checked> Lights on</label>
+<label><input id="down" type="checkbox"> Buttons pressed</label>
+<label><input id="cable" type="checkbox"> Cables in 1 to 4</label>
+<span id="said" role="status"></span></p>
+<script>
+const FRAMES = { module_knob: 60, module_pot: 60, module_push_red: 3, module_push_white: 3, module_jack: 2, module_light: 2 };
+const get = f => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = f; });
+const LAYOUT = {"width": 1176, "height": 768, "scale": 3, "screens": [{"box": [157, 130, 192, 96], "on": "module", "rim": 8, "glow": 0.8}, {"box": [512, 36, 640, 320], "on": "case", "rim": 12, "glow": 0.8}], "controls": [{"part": "module_knob", "at": [83.1, 373.2], "size": 70}, {"part": "module_light", "at": [83.1, 435.8], "size": 17}, {"part": "module_pot", "at": [83.1, 493.4], "size": 88}, {"part": "module_knob", "at": [196.7, 373.2], "size": 70}, {"part": "module_light", "at": [196.7, 435.8], "size": 17}, {"part": "module_pot", "at": [196.7, 493.4], "size": 88}, {"part": "module_knob", "at": [310.3, 373.2], "size": 70}, {"part": "module_light", "at": [310.3, 435.8], "size": 17}, {"part": "module_pot", "at": [310.3, 493.4], "size": 88}, {"part": "module_knob", "at": [424.0, 373.2], "size": 70}, {"part": "module_light", "at": [424.0, 435.8], "size": 17}, {"part": "module_pot", "at": [424.0, 493.4], "size": 88}, {"part": "module_push_red", "at": [139.9, 571.2], "size": 60}, {"part": "module_push_white", "at": [367.1, 571.2], "size": 60}, {"part": "module_push_white", "at": [87.6, 177.4], "size": 40}, {"part": "module_jack", "at": [60.4, 650.4], "size": 42}, {"part": "module_jack", "at": [115.4, 650.4], "size": 42}, {"part": "module_jack", "at": [170.3, 650.4], "size": 42}, {"part": "module_jack", "at": [225.3, 650.4], "size": 42}, {"part": "module_jack", "at": [280.3, 650.4], "size": 42}, {"part": "module_jack", "at": [335.3, 650.4], "size": 42}, {"part": "module_jack", "at": [390.3, 650.4], "size": 42}, {"part": "module_jack", "at": [445.3, 650.4], "size": 42}]};
+(async () => {
+  const names = Object.keys(FRAMES), [front, screen, ...strips] = await Promise.all(["front.jpg", "screen.png", ...names.map(n => n + "_strip.png")].map(get));
+  const by = Object.fromEntries(names.map((n, i) => [n, strips[i]])), $ = i => document.getElementById(i), c = $("c"), g = c.getContext("2d"), K = LAYOUT.scale;
+  const gone = [!front && "front.jpg", ...names.filter(n => !by[n])].filter(Boolean);
+  $("said").textContent = gone.length ? "Not rendered yet: " + gone.join(", ") : "";
+  c.width = LAYOUT.width * K; c.height = LAYOUT.height * K;
+  const draw = () => {
+    g.setTransform(K, 0, 0, K, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    if (front) g.drawImage(front, 0, 0, LAYOUT.width, LAYOUT.height);
+    g.imageSmoothingEnabled = false;
+    for (const s of LAYOUT.screens) g.drawImage(screen, ...s.box);
+    g.imageSmoothingEnabled = true;
+    const turn = +$("turn").value, lit = $("lit").checked, down = $("down").checked;
+    let jack = 0;
+    for (const { part, at: [x, y], size } of LAYOUT.controls) {
+      const strip = by[part], n = FRAMES[part]; if (!strip) continue;
+      const f = part === "module_knob" ? Math.round(turn * 3 * n) % n : part === "module_pot" ? Math.round(turn * (n - 1)) : part === "module_light" ? +lit
+        : part === "module_jack" ? (++jack > 2 && jack < 7 && $("cable").checked ? 1 : 0) : down ? 1 : lit && part === "module_push_red" ? 2 : 0;
+      const tile = strip.width, wide = size * 1.1;
+      if (part === "module_light" && lit) { const h = g.createRadialGradient(x, y, 0, x, y, size * 1.9); h.addColorStop(0, "#ffb21e88"); h.addColorStop(1, "#ffb21e00"); g.fillStyle = h; g.fillRect(x - 40, y - 40, 80, 80); }
+      g.drawImage(strip, 0, f * tile, tile, tile, x - wide / 2, y - wide / 2, wide, wide);
+    }
+  };
+  for (const i of ["turn", "lit", "down", "cable"]) $(i).oninput = draw;
+  draw();
+})();
+</script></html>
