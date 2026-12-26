@@ -87,11 +87,7 @@ public:
         if (step != pitch) look (i, step == size ? 0 : std::fabs (h.pos - was) * now.total, ms);
         tell (i);
         hearAt[i] = -1;
-        if (step != pitch && h.z * seconds > 1 && h.z < .9999)
-        {
-            hearAt[i] = ms + 160; // play from the edge that was just set
-            hearEnd[i] = step == size && ! edge[i].trimming;
-        }
+        if (step == position && h.z * seconds > 1 && h.z < .9999) hearAt[i] = ms + 160; // play from the new start. Size never interrupts
     }
 
     void click (int i)
@@ -175,7 +171,7 @@ public:
             if (hearAt[i] >= 0 && ms >= hearAt[i])
             {
                 hearAt[i] = -1;
-                send (Command::hear, hearEnd[i] ? 1.f : 0.f, i);
+                send (Command::hear, 0, i);
             }
         }
         focus (ms, keep (ms - last, 0, 60));
@@ -563,7 +559,7 @@ private:
     struct { int i = -1, want = -1; double span = 0, k = 0, from = 0, drift = 0, at = -1e9, fast = -1e9; } lens;
     double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1;
     float vol[kHeads] = {}, bins[W] = {};
-    bool hearEnd[kHeads] = {}, oweHead[kHeads] = {}, oweVolume[kHeads] = {}, inUse[kHeads] = {};
+    bool oweHead[kHeads] = {}, oweVolume[kHeads] = {}, inUse[kHeads] = {};
     bool useThreshold = false, zoomed = false, changed = false;
     int rate = 48000, decibels = -36, step = 0, page = 0, touched = 0, made = 0;
     char flash[32] = "";
