@@ -25,6 +25,7 @@ public:
     void click (int i, double ms) override { panel.click (i, ms); }
     void pot (int i, float v) override { panel.volume (i, v); }
     void record (bool down, double) override { if (down) panel.record(); }
+    void trigger (double) override { panel.trigger(); }
     void clear (bool down, double ms) override { panel.clear (down, ms); }
     void setup (bool down, double ms) override { if (down) panel.setup (ms); }
     void patched (int i, bool yes) override { panel.patched (i, yes); }
@@ -49,24 +50,29 @@ public:
         size_t used = 0;
         for (int i = 0; i < runr::kColumns && used < size; ++i)
             used += (size_t) std::snprintf (text + used, size - used, "%d %d %d ", whole (s.pan[i]), whole (s.amount[i]), (int) s.to[i]);
+        for (int i = 0; i < runr::kColumns && used < size; ++i) used += (size_t) std::snprintf (text + used, size - used, "%d ", s.aim[i]);
     }
     void load (const char* text) override
     {
         auto s = kept;
+        const auto number = [&] (long& one) {
+            char* end = nullptr;
+            one = std::strtol (text, &end, 10);
+            const bool there = end != text;
+            text = end;
+            return there;
+        };
         for (int i = 0; i < runr::kColumns; ++i)
         {
             long v[3];
             for (long& one : v)
-            {
-                char* end = nullptr;
-                one = std::strtol (text, &end, 10);
-                if (end == text) return; // not one of ours: leave everything as it was
-                text = end;
-            }
+                if (! number (one)) return; // not one of ours: leave everything as it was
             s.pan[i] = std::clamp (v[0] / 10000., -1., 1.);
             s.amount[i] = std::clamp (v[1] / 10000., -1., 1.);
             s.to[i] = (forehead::Target) std::clamp (v[2], 0l, (long) forehead::Target::count - 1);
         }
+        for (int i = 0; i < runr::kColumns; ++i) // an older one has none of these, and each jack works its own head
+            if (long a; number (a)) s.aim[i] = (int) std::clamp (a, 0l, (long) runr::kColumns);
         kept = s;
         if (going) panel.use (kept);
     }

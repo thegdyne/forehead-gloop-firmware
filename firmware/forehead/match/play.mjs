@@ -34,7 +34,7 @@ for (let k = 0; k < frames; k++) {
   clock = (k + 1) * 10; const did = [];
   const act = (type, i, v) => { did.push(type, i, v); if (type === 1) T.turnEnc(i, v); else if (type === 2) T.click(i); else if (type === 3) { T.S.vol[i] = v; T.send({ t: "vol", i, v }) }
     else if (type === 4) made.rec.onclick(); else if (type === 5) (v ? made.clear.on.pointerdown : made.clear.on.pointerup).forEach(f => f());
-    else if (type === 6) made.jset.onclick(); else if (type === 7) { T.S.jack[i] = ["off", "slow", "chaos", "fast", "slow2", "notes", "trig"][v]; T.send({ t: "jack", i, v: T.S.jack[i] }) } };
+    else if (type === 6) made.jset.onclick(); else if (type === 8) made.trig.onclick(); else if (type === 7) { T.S.jack[i] = ["off", "slow", "chaos", "fast", "slow2", "notes", "trig"][v]; T.send({ t: "jack", i, v: T.S.jack[i] }) } };
   if (turning > 0) { turning--; if (k % 3 === 0) act(1, knob, speed) }
   else if (rnd() < .03) { knob = Math.floor(rnd() * 4); speed = pick([1, 1, 2, 3, 6, 12, 30]) * pick([1, -1]); turning = Math.floor(10 + rnd() * 120) }
   if (rnd() < .014) act(2, Math.floor(rnd() * 4), 0);
@@ -42,6 +42,7 @@ for (let k = 0; k < frames; k++) {
   if (k === nextRecord) { act(4, 0, 0); nextRecord = k + Math.floor(pick([5, 80, 400, 900, 1800]) + rnd() * 100) }
   if (held > 0) { if (--held === 0) act(5, 0, 0) } else if (rnd() < .0016) { act(5, 0, 1); held = pick([30, 110, 130]) }
   if (rnd() < .006) act(6, 0, 0);
+  if (rnd() < .004) act(8, 0, 0);
   if (rnd() < .002) act(7, Math.floor(rnd() * 4), Math.floor(rnd() * 7));
   const due = timers.filter(t => t.at <= clock); timers = timers.filter(t => t.at > clock); due.forEach(t => t.f());
   globalThis.HEARD.length = globalThis.JACKS.length = 0;

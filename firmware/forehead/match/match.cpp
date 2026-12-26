@@ -39,6 +39,7 @@ int main (int argc, char** argv)
                 case 4: panel.record(); break;
                 case 5: panel.clear (d[2] > 0, ms); break;
                 case 6: panel.setup (ms); break;
+                case 8: panel.trigger(); break;
                 case 7: panel.patched (i, d[2] > 0); break;
             }
         }

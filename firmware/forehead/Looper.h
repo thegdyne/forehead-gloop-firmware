@@ -21,24 +21,30 @@ struct HeadSet // what the controls ask of a head
     bool back = false;     // backwards
     double colour = 0, space = 0; // how much of each effect
     double pan = 0;        // -1 is out A only, 1 is out B only
-    double amt = 0;        // how far its jack moves it
+};
+
+struct JackSet // what a jack does, to which head (kHeads is all of them), and how far
+{
     Target to = Target::pos;
+    int head = 0;
+    double amt = 0;
 };
 
 struct Command
 {
-    enum Type : uint8_t { none, head, vol, hold, hear, effect, threshold, rec, clear } type = none;
+    enum Type : uint8_t { none, head, vol, hold, hear, effect, threshold, rec, recJack, jack, clear } type = none;
     uint8_t i = 0;
     float v = 0;
     int made = 0; // which recording it is about
     int kind = 0; // for an effect: i is 0 for Colour or 1 for Space, this is which one,
     double setting = 0; // and this is its one setting, from 0 to 1
     HeadSet set;
+    JackSet jackSet;
 };
 
 struct State // what the screen and the controls can see
 {
-    bool rec = false, waiting = false, single = false; // single: looping is off, and each head plays once for each trigger
+    bool rec = false, waiting = false, single = false; // single: looping is off
     int made = 0;
     double total = 0, left = 0; // samples, seconds
     float level = 0, jack[kHeads] = {};
@@ -187,7 +193,7 @@ private:
         float vol = 0, gain = 0, g = 0, l = 1, r = 1, toL = 1, toR = 1;
         float colour = 0, coloured = 0, toSpace = 0, sent = 0, toDry = 1, dry = 1; // what each goes to, and where it is
         bool on = false, active = false, leaving = false, whole = true, flat = false, ask = false, cut = false;
-        bool held = false, once = false, high = false; // its Position is turning; it plays once for each trigger; its jack is high
+        bool held = false, once = false; // its Position is turning; it plays once for each trigger
         double at = 0, was = 0, start = 0, end = 0, step = 1, way = 1, heldStart = 0, heldEnd = 0;
         int fade = 1, fading = 0, fadeLength = 1;
     };
@@ -301,7 +307,7 @@ private:
         {
             moved[q] = chosen[q].setting;
             for (int j = 0; j < kHeads; ++j)
-                if (! single && heads[j].set.to == (q ? Target::spaceSetting : Target::colourSetting)) moved[q] += heads[j].set.amt * jack[j];
+                if (does[j].to == (q ? Target::spaceSetting : Target::colourSetting)) moved[q] += does[j].amt * jack[j];
             moved[q] = keep (moved[q], 0, 1);
         }
         fx->colour.set (chosen[0].kind, moved[0]);
@@ -355,23 +361,29 @@ private:
     {
         if (! len) return;
         auto& h = heads[i];
-        const double m = single ? 0 : h.set.amt * jack[i], least = std::min (len, 256);
-        double pos = h.set.pos, z = h.set.z, pitch = h.set.pitch;
+        const double least = std::min (len, 256);
+        double pos = h.set.pos, z = h.set.z, pitch = h.set.pitch, vol = h.vol;
         h.gain = gainOf (h.vol);
         const double x = (h.set.pan + 1) * M_PI / 4;
         h.toL = h.set.pan != 0 ? (float) (std::cos (x) * M_SQRT2) : 1;
         h.toR = h.set.pan != 0 ? (float) (std::sin (x) * M_SQRT2) : 1;
         double wet = h.set.space, colour = h.set.colour;
-        if (m != 0 || (h.set.to == Target::volts && ! single)) switch (h.set.to)
+        for (int j = 0; j < kHeads; ++j)
         {
+            const auto& d = does[j];
+            const double m = d.amt * jack[j];
+            if (! reaches (d, i) || (m == 0 && d.to != Target::volts)) continue;
+            switch (d.to)
+            {
             case Target::pos: pos = fold (pos + m, 0, 1 - z); break;
             case Target::size: z = keep (z * std::pow (2., m * 4), least / len, 1 - pos); break;
             case Target::pitch: pitch = keep (pitch + 24 * m, -24, 24); break;
-            case Target::volts: pitch = keep (pitch + 12 * kFullVolts * jack[i], -48, 48); break;
-            case Target::vol: h.gain = gainOf (keep (h.vol + m, 0, 1)); break;
+            case Target::volts: pitch = keep (pitch + 12 * kFullVolts * jack[j], -48, 48); break;
+            case Target::vol: h.gain = gainOf (vol = keep (vol + m, 0, 1)); break;
             case Target::space: wet = keep (wet + m, 0, 1); break;
             case Target::colour: colour = keep (colour + m, 0, 1); break;
             default: break;
+            }
         }
         h.colour = (float) colour;
         h.toSpace = (float) std::pow (std::min (1., 2 * wet), 1.5); // up to half, the effect is added
@@ -393,30 +405,47 @@ private:
         h.flat = h.whole; // the fade keeps the shape it started with
     }
     static double first (const Head& h) { return h.set.back ? h.end - 1 : h.start; }
-    // Record, once there is a loop, switches looping off and on. When it's off each jack plays its own head once for each trigger,
-    // whatever its job is while it loops. Going off, the sound stops there and then. Coming back, each piece starts from its beginning.
-    void loopOrOnce()
+    static bool reaches (const JackSet& d, int i) { return d.head == i || d.head == kHeads; }
+    bool triggered (int i) const // a jack plays it, once for each trigger. The others loop
+    {
+        for (const auto& d : does)
+            if (d.to == Target::trigger && reaches (d, i)) return true;
+        return false;
+    }
+    // Record, once there is a loop, switches the looping heads off and on. Going off, the sound stops there and then. Coming
+    // back, each piece starts from its beginning.
+    void loopOrNot()
     {
         single = ! single;
-        for (auto& h : heads)
+        for (int i = 0; i < kHeads; ++i)
         {
+            auto& h = heads[i];
+            if (triggered (i)) continue;
             h.held = h.ask = false;
             h.cut = single;
             start (h);
         }
     }
-    void start (Head& h) { if (h.set.to != Target::trigger && ! single) h.ask = true; } // a head on a trigger waits for one
+    void start (Head& h) { if (! single && ! triggered ((int) (&h - heads))) h.ask = true; }
 
     // A change of direction is a quick slow-down and back up the other way, as tape would, so nothing clicks. Then the triggers.
     void gates()
     {
         const double by = kEvery / (.03 * rate);
+        bool fire[kHeads] = {};
+        for (int j = 0; j < kHeads; ++j)
+        {
+            const bool up = jack[j] > (high[j] ? .2f : .4f); // up at 2 volts, down again at 1
+            if (up && ! high[j] && does[j].to == Target::trigger)
+                for (int i = 0; i < kHeads; ++i) fire[i] = fire[i] || reaches (does[j], i);
+            high[j] = up;
+        }
         for (int i = 0; i < kHeads; ++i)
         {
             auto& h = heads[i];
             const double to = h.set.back ? -1 : 1;
             h.way = to > h.way ? std::min (to, h.way + by) : std::max (to, h.way - by);
-            const bool once = single || h.set.to == Target::trigger, playing = len && h.on;
+            const bool once = single || triggered (i), playing = len && h.on;
             if (h.once && ! once && playing && ! h.active) h.ask = true;
             if (once && ! h.once && ! h.held)
             {
@@ -424,9 +453,7 @@ private:
                 h.heldEnd = h.end;
             }
             h.once = once;
-            const bool high = jack[i] > (h.high ? .2f : .4f); // up at 2 volts, down again at 1
-            if (once && high && ! h.high && playing) h.ask = true;
-            h.high = high;
+            if (fire[i] && playing) h.ask = true;
         }
     }
     void turn (Head& h)
@@ -670,6 +697,20 @@ private:
             case Command::threshold:
                 if (c.v > 0 || ! waiting) threshold = c.v;
                 break;
+            case Command::jack: does[c.i & 3] = c.jackSet; break;
+            // A trigger into Rec starts and ends a recording, as the button does. Once there is a loop it plays every head from
+            // the start of its piece: once if looping is off.
+            case Command::recJack:
+                if (len && ! rec && ! shut)
+                {
+                    for (auto& one : heads)
+                    {
+                        one.cut = false;
+                        one.ask = true;
+                    }
+                    break;
+                }
+                [[fallthrough]];
             case Command::rec:
                 note = "";
                 if (shut)
@@ -678,7 +719,7 @@ private:
                     empty();
                 }
                 if (rec) finish();
-                else if (len) loopOrOnce();
+                else if (len) loopOrNot();
                 else if (waiting)
                 {
                     waiting = false;
@@ -725,6 +766,8 @@ private:
     Effects* fx = nullptr;
     struct { int kind; double setting; } chosen[2] = {};
     double moved[2] = {};
+    JackSet does[kHeads];
+    bool high[kHeads] = {};
     float raw[kHeads][kLane] = {}, own[kHeads][kLane] = {}, loud[kHeads][kLane] = {}, into[2][kLane] = {}, from[2][kLane] = {};
     float *buf = nullptr, *peaks = nullptr, *before = nullptr;
     float glide = 0, fall = 0, level = 0, threshold = 0, boost = 1, roof = 9, jack[kHeads] = {};

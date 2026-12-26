@@ -38,7 +38,8 @@ public:
     virtual void turn (int column, double by, double ms) = 0; // the encoder. 1 is the smallest step, 8 or more is a fast spin. Clockwise is more
     virtual void click (int column, double ms) = 0;           // the encoder, pressed
     virtual void pot (int column, float value) = 0;           // 0 to 1. Each is told once at the start, too
-    virtual void record (bool down, double ms) = 0;           // a trigger into the Rec jack is the same as a press
+    virtual void record (bool down, double ms) = 0;
+    virtual void trigger (double ms) { record (true, ms); record (false, ms); } // into the Rec jack. The same as a press, unless a firmware says otherwise
     virtual void clear (bool down, double ms) = 0;
     virtual void setup (bool down, double ms) = 0;
     virtual void patched (int, bool) {}                       // there is a cable in that jack. The module can't tell, so it never says

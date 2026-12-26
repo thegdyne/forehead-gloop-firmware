@@ -19,6 +19,7 @@ public:
     {
         double pan[kHeads] = { 0, -1, 1, 0 }, amount[kHeads] = { .15, .15, .15, .15 };
         Target to[kHeads] = {};
+        int aim[kHeads] = { 0, 1, 2, 3 }; // which head each jack works. kHeads is all of them
     };
 
     explicit Panel (Looper& l) : looper (l) {}
@@ -34,8 +35,8 @@ public:
         }
         for (int i = 0; i < kHeads; ++i)
         {
-            job[i] = kept.to[i];
             head[i] = i ? HeadSet { i * .25, .125 } : HeadSet {};
+            use (i);
             tell (i);
             volume (i, volumes[i]);
         }
@@ -78,9 +79,29 @@ public:
         }
         if (page == jacks)
         {
-            if (kept.to[i] == Target::volts || kept.to[i] == Target::trigger) return; // nothing to set
-            kept.amount[i] = keep (kept.amount[i] + by * .006, -1, 1);
-            tell (i);
+            // The first knob picks the jack, and the other three are what it does, to which head, and how much
+            const int w = lit;
+            if (i == 3)
+            {
+                if (plain (kept.to[w])) return;
+                kept.amount[w] = keep (kept.amount[w] + by * .006, -1, 1);
+                tellJack (w);
+                return;
+            }
+            const int n = steps (i, by / 14);
+            if (! n) return;
+            if (i == 0)
+            {
+                lit = std::clamp (w + n, 0, kHeads - 1);
+                return;
+            }
+            if (i == 2) kept.aim[w] = around (kept.aim[w] + n, kHeads + 1);
+            else
+            {
+                kept.to[w] = (Target) around ((int) kept.to[w] + n, (int) Target::count);
+                kept.amount[w] = starts[(int) kept.to[w]];
+            }
+            useAt[w] = ms + 500; // it starts half a second after the last turn, so the ones turned past never happen
             return;
         }
         if (isEmpty())
@@ -145,8 +166,7 @@ public:
         }
         else if (page == jacks)
         {
-            kept.to[i] = (Target) (((int) kept.to[i] + 1) % (int) Target::count);
-            useAt[i] = ms + 500; // it starts half a second after the last click, so the ones clicked past never happen
+            // nothing to press: each knob has its one job
         }
         else if (isEmpty())
         {
@@ -178,6 +198,12 @@ public:
         hand = 0; // so that what the press did is on the top line at once
         send (Command::rec);
     }
+    void trigger() // into the Rec jack
+    {
+        flash[0] = 0;
+        mute = "";
+        send (Command::recJack);
+    }
     void clear (bool down, double ms) { hand = std::max (hand, 0.); clearSince = ! down ? -1 : clearSince < 0 ? ms : clearSince; }
     void setup (double ms)
     {
@@ -187,8 +213,8 @@ public:
 
     // What one knob has set, to put back when a press nudged it.
     struct Effect { int type, part; double setting[Space::count]; };
-    struct Knobful { HeadSet head; double pan, amount; int decibels, stopped; bool trimming; Effect effect[2]; };
-    Knobful copy (int i) const { return { head[i], kept.pan[i], kept.amount[i], decibels, edge[i].stopped, edge[i].trimming, { effect[0], effect[1] } }; }
+    struct Knobful { HeadSet head; Settings kept; int decibels, stopped; bool trimming; Effect effect[2]; };
+    Knobful copy (int i) const { return { head[i], kept, decibels, edge[i].stopped, edge[i].trimming, { effect[0], effect[1] } }; }
     void restore (int i, const Knobful& k)
     {
         for (int q = 0; q < 2; ++q)
@@ -197,8 +223,11 @@ public:
             tellEffect (q);
         }
         head[i] = k.head;
-        kept.pan[i] = k.pan;
-        kept.amount[i] = k.amount;
+        kept.pan[i] = k.kept.pan[i];
+        std::copy_n (k.kept.amount, kHeads, kept.amount);
+        std::copy_n (k.kept.to, kHeads, kept.to);
+        std::copy_n (k.kept.aim, kHeads, kept.aim);
+        for (int j = 0; j < kHeads; ++j) use (j);
         decibels = k.decibels;
         edge[i].stopped = k.stopped;
         edge[i].trimming = k.trimming;
@@ -210,7 +239,11 @@ public:
     void use (const Settings& s)
     {
         kept = s;
-        for (int i = 0; i < kHeads; ++i) use (i);
+        for (int i = 0; i < kHeads; ++i)
+        {
+            use (i);
+            tell (i);
+        }
     }
 
     // Which jacks have something in them. Only the zoom needs to know.
@@ -224,6 +257,7 @@ public:
         for (int i = 0; i < kHeads; ++i)
         {
             if (oweHead[i]) tell (i);
+            if (oweJack[i]) tellJack (i);
             if (oweVolume[i]) { oweVolume[i] = false; volume (i, vol[i]); }
             if (useAt[i] >= 0 && ms >= useAt[i]) use (i);
             if (hearAt[i] >= 0 && ms >= hearAt[i])
@@ -261,6 +295,7 @@ public:
                     {
                         kept.amount[i] = standard.amount[i];
                         kept.to[i] = standard.to[i];
+                        kept.aim[i] = standard.aim[i];
                         use (i);
                     }
                 }
@@ -353,7 +388,8 @@ private:
     {
         useAt[i] = -1;
         job[i] = kept.to[i];
-        tell (i);
+        goes[i] = kept.aim[i];
+        tellJack (i);
     }
     // Heads that are turned up, with nothing to play until a trigger comes.
     bool waiters (double ms)
@@ -361,7 +397,7 @@ private:
         bool any = false;
         for (int i = 0; i < kHeads; ++i)
         {
-            const bool w = ! now.single && job[i] == Target::trigger && vol[i] > .01f && ! now.heads[i].playing;
+            const bool w = ! now.single && worked (i, Target::trigger, Target::trigger, false) && vol[i] > .01f && ! now.heads[i].playing;
             if (! w) since[i] = 0;
             else if (since[i] <= 0) since[i] = ms;
             waits[i] = w && ms - since[i] > 1000;
@@ -395,9 +431,24 @@ private:
         c.i = (uint8_t) i;
         c.set = head[i];
         c.set.pan = kept.pan[i];
-        c.set.amt = std::fabs (kept.amount[i]) < .02 ? 0 : kept.amount[i];
-        c.set.to = job[i];
         oweHead[i] = ! looper.send (c);
+    }
+    void tellJack (int i)
+    {
+        Command c;
+        c.type = Command::jack;
+        c.i = (uint8_t) i;
+        c.jackSet = { job[i], goes[i], amountOf (i) };
+        oweJack[i] = ! looper.send (c);
+    }
+    static int around (int v, int n) { return (v % n + n) % n; }
+    static bool plain (Target t) { return t == Target::volts || t == Target::trigger; } // it has no amount to set
+    double amountOf (int j) const { return std::fabs (kept.amount[j]) < .02 ? 0 : kept.amount[j]; }
+    bool worked (int i, Target a, Target b, bool moving) const // is a jack doing one of these to that head?
+    {
+        for (int j = 0; j < kHeads; ++j)
+            if ((job[j] == a || job[j] == b) && (goes[j] == i || goes[j] == kHeads) && (! moving || (inUse[j] && amountOf (j) != 0))) return true;
+        return false;
     }
     
 
@@ -463,7 +514,7 @@ private:
             if (z.i >= 0)
             {
                 const auto& h = head[z.i];
-                const bool moved = inUse[z.i] && std::fabs (kept.amount[z.i]) >= .02 && (job[z.i] == Target::pos || job[z.i] == Target::size);
+                const bool moved = worked (z.i, Target::pos, Target::size, true);
                 const double a = moved ? now.heads[z.i].start : h.pos * T, b = moved ? now.heads[z.i].end : (h.pos + h.z) * T,
                              w = std::max (b - a, 1.), low = .5 * rate;
                 const auto middle = [&] { return T - w < 1 ? 0 : a / (T - w) * (T - z.span); };
@@ -537,7 +588,7 @@ private:
         else if (now.total <= 0) text (useThreshold ? "EMPTY  THRESHOLD" : "EMPTY", 0, 0);
         else if (single)
         {
-            text ("TRIGGER", 1, 0);
+            text ("LOOP OFF", 1, 0);
             right ("REC TO LOOP", 0);
             flip (0, 0, W, 8);
         }
@@ -641,7 +692,7 @@ private:
                 std::memcpy (t, "REC ", 4);
                 time (now.total / rate, t + 4, sizeof (t) - 4);
             }
-            else std::snprintf (t, sizeof (t), now.waiting ? "WAITING" : now.single ? "TRIGGER" : "%d/4", page);
+            else std::snprintf (t, sizeof (t), now.waiting ? "WAITING" : now.single ? "LOOP OFF" : "%d/4", page);
             right (t, 0);
             flip (0, 0, W, 8);
         }
@@ -650,46 +701,75 @@ private:
             drawEffect (page - colour);
             return;
         }
+        if (page == jacks)
+        {
+            drawJacks (*message);
+            return;
+        }
         for (int i = 0; i < kHeads; ++i)
         {
             const int x = i * 32;
             std::snprintf (t, sizeof (t), "%d", i + 1);
             middle (t, i, 11);
-            const bool plain = page == jacks && (kept.to[i] == Target::volts || kept.to[i] == Target::trigger); // nothing to set
-            if (plain)
-            {
-                middle (jobNames[(int) kept.to[i]], i, 22);
-                middle (kept.to[i] == Target::volts ? "1V" : "ONCE", i, 52);
-                if (inUse[i]) box (x + 15 + nearest (now.jack[i] * 14) - 1, 33, 3, 13);
-                else for (int k = 1; k < 31; k += 3) dot (x + k, 39);
-                continue;
-            }
             for (int k = 1; k < 31; k += 3) dot (x + k, 39);
             box (x + 15, 34, 1, 11);
-            if (page == outputs)
-            {
-                const double p = kept.pan[i];
-                const int n = nearest (std::fabs (p) * 100);
-                middle (n < 2 ? "BOTH" : p < 0 ? "A" : "B", i, 22);
-                box (x + 15 + nearest (p * 14) - 2, 36, 5, 7);
-                if (n < 2) *t = 0;
-                else if (n > 99) std::snprintf (t, sizeof (t), "ONLY");
-                else std::snprintf (t, sizeof (t), "%d%%", n);
-            }
-            else
-            {
-                const double a = std::fabs (kept.amount[i]) < .02 ? 0 : kept.amount[i];
-                const int l = nearest (a * 14);
-                middle (jobNames[(int) kept.to[i]], i, 22);
-                if (l) box (l > 0 ? x + 15 : x + 15 + l, 36, std::abs (l) + 1, 7);
-                if (a != 0 && inUse[i]) box (x + 15 + nearest (now.jack[i] * a * 14) - 1, 33, 3, 13);
-                std::snprintf (t, sizeof (t), a > 0 ? "+%d" : "%d", nearest (a * 100));
-            }
+            const double p = kept.pan[i];
+            const int n = nearest (std::fabs (p) * 100);
+            middle (n < 2 ? "BOTH" : p < 0 ? "A" : "B", i, 22);
+            box (x + 15 + nearest (p * 14) - 2, 36, 5, 7);
+            if (n < 2) *t = 0;
+            else if (n > 99) std::snprintf (t, sizeof (t), "ONLY");
+            else std::snprintf (t, sizeof (t), "%d%%", n);
             middle (t, i, 52);
         }
     }
 
     static constexpr const char* jobNames[] = { "POS", "SIZE", "PITCH", "V/OCT", "VOL", "TRIG", "C.AMT", "C.SET", "S.AMT", "S.SET" };
+    static constexpr const char* jobWords[] = { "POSITION", "SIZE", "PITCH", "1V PER OCTAVE", "VOLUME", "TRIGGER", "COLOUR AMOUNT", "COLOUR SETTING", "SPACE AMOUNT", "SPACE SETTING" };
+    // Where each job starts, with 5 volts in the jack: POS moves by 15% of the loop, SIZE doubles, PITCH goes up an octave
+    static constexpr double starts[] = { .15, .25, .5, .15, .5, .15, .5, .25, .5, .25 };
+
+    // All four jacks, with the one being changed lit, and that one in words underneath
+    void drawJacks (bool message)
+    {
+        static const char* const titles[] = { "JACK", "DOES", "HEAD", "BY" };
+        char t[32];
+        if (! message)
+        {
+            box (0, 0, W, 9, 0);
+            for (int c = 0; c < kHeads; ++c) middle (titles[c], c, 0);
+        }
+        for (int j = 0; j < kHeads; ++j)
+        {
+            const int y = 11 + j * 9, much = nearest (amountOf (j) * 100);
+            std::snprintf (t, sizeof (t), "%d", j + 1);
+            middle (t, 0, y);
+            middle (jobNames[(int) kept.to[j]], 1, y);
+            std::snprintf (t, sizeof (t), all (j) ? "ALL" : "%d", kept.aim[j] + 1);
+            middle (t, 2, y);
+            std::snprintf (t, sizeof (t), kept.to[j] == Target::volts ? "1V" : kept.to[j] == Target::trigger ? "ONCE" : much > 0 ? "+%d" : "%d", much);
+            middle (t, 3, y);
+            if (j == lit) flip (0, y - 1, W, 9);
+        }
+        const bool fixed = plain (kept.to[lit]);
+        const double a = amountOf (lit);
+        const int l = nearest (a * 62);
+        for (int k = 1; k < W; k += 3) dot (k, 50);
+        if (! fixed)
+        {
+            box (63, 48, 1, 5);
+            if (l) box (l > 0 ? 64 : 64 + l, 49, std::abs (l), 3);
+        }
+        if ((fixed || a != 0) && inUse[lit]) box (63 + nearest (now.jack[lit] * (fixed ? 1 : a) * 61) - 1, 47, 3, 7);
+        if (now.rec)
+        {
+            std::memcpy (t, "REC ", 4);
+            time (now.total / rate, t + 4, sizeof (t) - 4);
+        }
+        else std::snprintf (t, sizeof (t), now.waiting ? "WAITING FOR SOUND" : all (lit) ? "%s ALL" : "%s HEAD %d", jobWords[(int) kept.to[lit]], kept.aim[lit] + 1);
+        text (t, (W - (int) std::strlen (t) * 6) / 2 + 1, 56);
+    }
+    bool all (int j) const { return kept.aim[j] >= kHeads || kept.to[j] == Target::colourSetting || kept.to[j] == Target::spaceSetting; }
 
     static void thousands (double f, char* o, size_t n, const char* unit) // 4400 is 4.4. The module's printf can't do a fraction
     {
@@ -756,6 +836,8 @@ private:
     Settings kept;
     HeadSet head[kHeads];
     Target job[kHeads] = {}; // what each jack is doing. kept.to is what it has been set to
+    int goes[kHeads] = {}, lit = 0; // and to which head. lit is the jack being changed
+    bool oweJack[kHeads] = {};
     Effect effect[2] = {};
     struct { double last = -1e9, base = 0; int stopped = 0; bool trimming = false; } edge[kHeads];
     struct { int i = -1, want = -1; double span = 0, k = 0, from = 0, drift = 0, at = -1e9, fast = -1e9; } lens;

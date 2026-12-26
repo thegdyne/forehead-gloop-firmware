@@ -4,7 +4,7 @@
 
 namespace runr
 {
-constexpr int kFit = 1; // goes up if Firmware.h ever changes. A file made for another one isn't opened
+constexpr int kFit = 2; // goes up if Firmware.h ever changes. A file made for another one isn't opened
 
 struct File
 {

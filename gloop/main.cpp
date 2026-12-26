@@ -227,10 +227,7 @@ int main()
             knobs[i].tick (*firmware, i, ms);
         }
         for (; triggersSeen != triggers; ++triggersSeen)
-        {
-            firmware->record (true, ms);
-            firmware->record (false, ms);
-        }
+            firmware->trigger (ms);
         for (int i = 0; i < 3; ++i)
         {
             const bool is = held[i];
