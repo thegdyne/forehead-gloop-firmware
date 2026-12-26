@@ -1,11 +1,26 @@
 // core/Effects.h for the browser. build-effects.sh compiles it and puts it in index.html.
 #include "../core/Effects.h"
 #define EXPORT(name) __attribute__ ((export_name (name)))
-namespace { float block[4][128]; }
+namespace
+{
+struct Both { forehead::Colour colour; forehead::Space space; };
+float block[8][128]; // the four heads, then what goes into the space, left and right, and what comes out
+}
 extern "C"
 {
-EXPORT ("make") forehead::Effects* make (double rate) { auto* e = new forehead::Effects; e->prepare (rate); return e; }
+EXPORT ("make") Both* make (double rate)
+{
+    auto* e = new Both;
+    e->colour.prepare (rate);
+    e->space.prepare (rate);
+    return e;
+}
 EXPORT ("buffer") float* buffer (int k) { return block[k]; }
-EXPORT ("set") void set (forehead::Effects* e, int type, double length) { e->set (type, length); }
-EXPORT ("run") void run (forehead::Effects* e, int n) { e->process (block[0], block[1], block[2], block[3], n); }
+EXPORT ("set") void set (Both* e, int which, int type, double amount) { which ? e->space.set (type, amount) : e->colour.set (type, amount); }
+EXPORT ("colour") void colour (Both* e, int n)
+{
+    float* const heads[] = { block[0], block[1], block[2], block[3] };
+    e->colour.process (heads, n);
+}
+EXPORT ("space") void space (Both* e, int n) { e->space.process (block[4], block[5], block[6], block[7], n); }
 }

@@ -32,7 +32,7 @@ public:
         const float loud = .22f, u = loud * want.gain;
         want.level = (float) std::pow (10, -.17 * drive) * loud / ((1 - want.curve) * std::tanh (u) + want.curve * std::min (1.f, u));
     }
-    void tick (float& left, float& right)
+    void tick (float* sound, int count) // one sample of each, up to 4
     {
         const auto follow = [&] (float& a, float b) { a += (b - a) * glide; };
         follow (now.curve, want.curve);
@@ -40,8 +40,7 @@ public:
         follow (now.top, want.top);
         follow (now.gain, want.gain);
         follow (now.level, want.level);
-        left = one (sides[0], left);
-        right = one (sides[1], right);
+        for (int k = 0; k < count; ++k) sound[k] = one (sides[k], sound[k]);
     }
 
 private:
@@ -66,7 +65,7 @@ private:
         return (s.b - s.dc) * now.level;
     }
 
-    Side sides[2];
+    Side sides[4];
     double rate = 48000;
     float glide = .002f, low = .003f;
 };

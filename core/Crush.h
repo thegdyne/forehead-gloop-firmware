@@ -23,14 +23,13 @@ public:
         for (auto& s : sides) s = {};
     }
     void set (double hz) { step = std::min (1., hz / rate); }
-    void tick (float& left, float& right)
+    void tick (float* sound, int count) // one sample of each, up to 4
     {
         phase += step;
         const bool due = phase >= 1;
         if (due) phase -= 1;
         const float since = due ? (float) (phase / step) : 0; // how long ago, in host samples: 0 to 1
-        left = one (sides[0], left, due, since);
-        right = one (sides[1], right, due, since);
+        for (int k = 0; k < count; ++k) sound[k] = one (sides[k], sound[k], due, since);
     }
 
 private:
@@ -56,7 +55,7 @@ private:
         return std::copysign ((std::pow (1 + bend, code) - 1) / bend, x);
     }
 
-    Side sides[2];
+    Side sides[4];
     double rate = 48000, phase = 0, step = 1;
 };
 } // namespace forehead
