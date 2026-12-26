@@ -12,7 +12,7 @@
   {"from": [310.3, 412.1], "to": [310.3, 424.3]}, 
   {"from": [424.0, 412.1], "to": [424.0, 424.3]}],
 "names": [
-  {"text": "FOREHEAD", "at": [251.2, 74.4], "width": 37, "height": 48, "gap": 7}],
+  {"text": "RUNR", "at": [253, 87], "width": 44, "height": 50, "gap": 10.6}],
 "words": [
   {"text": "1", "at": [83.1, 322.1], "size": 26}, 
   {"text": "2", "at": [196.7, 322.1], "size": 26}, 
@@ -29,7 +29,7 @@
   {"text": "RECORD", "at": [139.9, 611.5], "size": 17, "spacing": 1.08}, 
   {"text": "HOLD TO CLEAR", "at": [367.1, 611.5], "size": 17, "spacing": 1.08}, 
   {"text": "SETUP", "at": [87.6, 208.3], "size": 17, "spacing": 1.08}, 
-  {"text": "GLOOP FIRMWARE", "at": [251.2, 110.8], "size": 16, "spacing": 1.7}],
+  {"text": "GLOOP FIRMWARE", "at": [253, 47], "size": 20, "spacing": 1.62}],
 "controls": [
   {"part": "module_knob", "at": [83.1, 373.2], "size": 70}, 
   {"part": "module_light", "at": [83.1, 435.8], "size": 17}, 
