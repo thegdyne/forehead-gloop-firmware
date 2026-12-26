@@ -3,7 +3,8 @@ if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif ()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-project(Runr VERSION 0.1.0 LANGUAGES C CXX)
+file(STRINGS ../VERSION RUNR_VERSION LIMIT_COUNT 1)
+project(Runr VERSION ${RUNR_VERSION} LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -27,6 +28,7 @@ juce_add_plugin(Runr
     FORMATS ${FORMATS}
     NEEDS_MIDI_INPUT TRUE
     NEEDS_CURL TRUE # only Linux uses it
+    ICON_BIG ${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icon.png
     AU_MAIN_TYPE kAudioUnitType_MusicEffect # an effect that hears MIDI. In Logic: AU MIDI-controlled Effects
     VST3_CATEGORIES Fx Delay
     MICROPHONE_PERMISSION_ENABLED TRUE
@@ -42,6 +44,9 @@ juce_add_binary_data(Art NAMESPACE art HEADER_NAME Art.h SOURCES ${ART})
 set_target_properties(Art PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 foreach (target Runr PluginCheck)
+    if (UNIX AND NOT APPLE) # found when it is first wanted, so Runr opens on a machine without it
+        target_compile_definitions(${target} PRIVATE JUCE_JACK=1 JUCE_LOAD_CURL_SYMBOLS_LAZILY=1)
+    endif ()
     target_sources(${target} PRIVATE Processor.cpp Editor.cpp ../runr/File.cpp)
     target_include_directories(${target} PRIVATE ../firmware/forehead) # the firmware it starts with
     target_compile_definitions(${target} PRIVATE RUNR_BUILT_IN=1 JUCE_WEB_BROWSER=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)

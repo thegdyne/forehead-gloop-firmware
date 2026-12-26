@@ -222,6 +222,16 @@ int main (int argc, char** argv)
         press (cc::record);
         h = play (2, false);
         say (h.a > .02f && h.a < 1.5f, ("plays " + plugin->firmwareName()).toRawUTF8());
+        if (dropped.hasFileExtension ("bin"))
+        {
+            const auto top = [&] { return std::vector<uint8_t> (plugin->screen.begin() + 128 * 3 + 88, plugin->screen.begin() + 128 * 3 + 126); };
+            const auto was = top();
+            send (cc::knob + 3, 3);
+            play (.6, false);
+            say (top() != was, "a controller's knob turns its knob");
+            send (cc::knob + 3, 125);
+            play (.6, false);
+        }
         window.reset (plugin->createEditor());
         picture (*window, juce::String (argv[1]) + "-" + plugin->firmwareName().replaceCharacter (' ', '-') + ".png");
         window.reset();

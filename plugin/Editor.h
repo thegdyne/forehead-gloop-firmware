@@ -65,7 +65,7 @@ private:
     const Control* held = nullptr;
     juce::Point<float> last;
     double far = 0, pressedAt = 0, quietUntil[4] = {}, saidAt = 0;
-    bool hovering = false;
+    bool hovering = false, sounding = false;
     juce::String said, name;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::ComboBox boxes[5]; // the four jacks, and the MIDI channel

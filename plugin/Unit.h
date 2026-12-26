@@ -15,12 +15,14 @@ struct Kind // of firmware
     juce::String name;
     std::function<runr::Firmware*()> make;
     std::function<void (runr::Firmware*)> end;
+    double perCount = 1; // how far one count from a controller's knob goes
 };
 
 struct Unit
 {
     Unit (const Kind& k, int newRate, const juce::String& kept) : kind (k), firmware (k.make()), rate (newRate)
     {
+        for (auto& k : knobs) k.perCount = kind.perCount;
         firmware->load (kept.toRawUTF8());
         memory.resize (firmware->floatsNeeded (rate));
         firmware->begin (rate, memory.data(), (uint32_t) juce::Random::getSystemRandom().nextInt (0x7fffffff) + 1);
@@ -77,7 +79,7 @@ inline juce::String keep (const juce::File& dropped) // its id, or nothing
     return {};
 }
 
-inline Kind kindOf (const runr::File& f) { return { f.name, f.make, f.end }; }
+inline Kind kindOf (const runr::File& f) { return { f.name, f.make, f.end, 1 }; }
 
 inline juce::String nameOf (const juce::String& id) // Gloop_1_3_0-3f2a... is GLOOP 1.3.0
 {
@@ -110,7 +112,7 @@ inline const Kind* open (const juce::String& id, juce::String& why)
             why = "That .bin isn't for a Gloop";
             return nullptr;
         }
-        return &(known[id] = { nameOf (id), [data] { return (runr::Firmware*) new board::Board ((const uint8_t*) data->getData(), data->getSize()); }, [] (runr::Firmware* f) { delete f; } });
+        return &(known[id] = { nameOf (id), [data] { return (runr::Firmware*) new board::Board ((const uint8_t*) data->getData(), data->getSize()); }, [] (runr::Firmware* f) { delete f; }, 4 }); // 4: a turn of a controller's knob is about a turn of the module's
     }
     auto library = std::make_unique<juce::DynamicLibrary>();
     if (! library->open (from.getFullPathName()))

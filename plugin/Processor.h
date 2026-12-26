@@ -48,6 +48,7 @@ public:
     juce::String drop (const juce::File&); // puts that firmware in, with nothing recorded. Says what went wrong, if it did
     void takeOut();                        // back to the one it came with
     juce::String firmwareName();
+    bool hasSound() { const juce::ScopedLock hold (building); return unit != nullptr; } // it only runs when the DAW, or a sound card, asks for some
     bool isBuiltIn() { const juce::ScopedLock hold (building); return id.isEmpty(); }
 
     juce::AudioProcessorValueTreeState parameters;

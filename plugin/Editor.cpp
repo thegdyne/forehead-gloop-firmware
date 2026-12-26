@@ -274,10 +274,10 @@ void Editor::paint (juce::Graphics& g)
     g.setColour (white);
     g.setFont (font (40, .02f));
     g.drawText (name, nameplate.withTrimmedLeft (6).withHeight (46), juce::Justification::centredLeft, true);
-    g.setColour (said.isEmpty() ? soft : amber);
+    g.setColour (said.isEmpty() && sounding ? soft : amber);
     g.setFont (font (17));
-    g.drawFittedText (said.isEmpty() ? "Drop a .runr or a Gloop .bin on this window, or click here, to put another in" : said,
-                      nameplate.withTrimmedLeft (6).withTrimmedTop (50).withHeight (44).toNearestInt(), juce::Justification::topLeft, 2, 1);
+    const juce::String usual = ! sounding ? "It isn't running: nothing is asking it for sound. In the app, look in Options, Audio/MIDI Settings" : "Drop a .runr or a Gloop .bin on this window, or click here, to put another in";
+    g.drawFittedText (said.isEmpty() ? usual : said, nameplate.withTrimmedLeft (6).withTrimmedTop (50).withHeight (44).toNearestInt(), juce::Justification::topLeft, 2, 1);
 }
 
 void Editor::paintOverChildren (juce::Graphics& g)
@@ -342,6 +342,11 @@ void Editor::timerCallback()
 
     if (processor.trouble.isNotEmpty()) say (std::exchange (processor.trouble, {}));
     if (said.isNotEmpty() && Processor::clock() - saidAt > 8000) say ({});
+    if (const auto now = processor.hasSound(); now != sounding)
+    {
+        sounding = now;
+        repaint (area (nameplate));
+    }
     if (const auto now = processor.firmwareName(); now != name)
     {
         name = now;
@@ -390,7 +395,7 @@ void Editor::choose()
         });
     });
     menu.addItem ("The original, from Cutlasses' GitHub...", [safe] { if (safe) safe->askCutlasses(); });
-    menu.addItem ("Back to the one it came with", ! processor.isBuiltIn(), false, [safe] { if (safe) safe->processor.takeOut(); });
+    menu.addItem ("ForeHead, which comes with Runr", ! processor.isBuiltIn(), false, [safe] { if (safe) safe->processor.takeOut(); });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (area (nameplate.withHeight (46)))));
 }
 
