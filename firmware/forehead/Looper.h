@@ -38,7 +38,7 @@ struct Command
 
 struct State // what the screen and the controls can see
 {
-    bool rec = false, waiting = false;
+    bool rec = false, waiting = false, single = false; // single: looping is off, and each head plays once for each trigger
     int made = 0;
     double total = 0, left = 0; // samples, seconds
     float level = 0, jack[kHeads] = {};
@@ -91,7 +91,7 @@ public:
         chosen[1] = { Space::hall, Space::usual[Space::hall] };
         for (int q = 0; q < 2; ++q) moved[q] = chosen[q].setting;
         bi = recorded = len = after = shut = made = settling = 0;
-        rec = waiting = false;
+        rec = waiting = single = false;
         note = "";
         noteLeft = 0;
         level = 0;
@@ -186,7 +186,7 @@ private:
         HeadSet set;
         float vol = 0, gain = 0, g = 0, l = 1, r = 1, toL = 1, toR = 1;
         float colour = 0, coloured = 0, toSpace = 0, sent = 0, toDry = 1, dry = 1; // what each goes to, and where it is
-        bool on = false, active = false, leaving = false, whole = true, flat = false, ask = false;
+        bool on = false, active = false, leaving = false, whole = true, flat = false, ask = false, cut = false;
         bool held = false, once = false, high = false; // its Position is turning; it plays once for each trigger; its jack is high
         double at = 0, was = 0, start = 0, end = 0, step = 1, way = 1, heldStart = 0, heldEnd = 0;
         int fade = 1, fading = 0, fadeLength = 1;
@@ -301,7 +301,7 @@ private:
         {
             moved[q] = chosen[q].setting;
             for (int j = 0; j < kHeads; ++j)
-                if (heads[j].set.to == (q ? Target::spaceSetting : Target::colourSetting)) moved[q] += heads[j].set.amt * jack[j];
+                if (! single && heads[j].set.to == (q ? Target::spaceSetting : Target::colourSetting)) moved[q] += heads[j].set.amt * jack[j];
             moved[q] = keep (moved[q], 0, 1);
         }
         fx->colour.set (chosen[0].kind, moved[0]);
@@ -355,14 +355,14 @@ private:
     {
         if (! len) return;
         auto& h = heads[i];
-        const double m = h.set.amt * jack[i], least = std::min (len, 256);
+        const double m = single ? 0 : h.set.amt * jack[i], least = std::min (len, 256);
         double pos = h.set.pos, z = h.set.z, pitch = h.set.pitch;
         h.gain = gainOf (h.vol);
         const double x = (h.set.pan + 1) * M_PI / 4;
         h.toL = h.set.pan != 0 ? (float) (std::cos (x) * M_SQRT2) : 1;
         h.toR = h.set.pan != 0 ? (float) (std::sin (x) * M_SQRT2) : 1;
         double wet = h.set.space, colour = h.set.colour;
-        if (m != 0 || h.set.to == Target::volts) switch (h.set.to)
+        if (m != 0 || (h.set.to == Target::volts && ! single)) switch (h.set.to)
         {
             case Target::pos: pos = fold (pos + m, 0, 1 - z); break;
             case Target::size: z = keep (z * std::pow (2., m * 4), least / len, 1 - pos); break;
@@ -393,7 +393,19 @@ private:
         h.flat = h.whole; // the fade keeps the shape it started with
     }
     static double first (const Head& h) { return h.set.back ? h.end - 1 : h.start; }
-    static void start (Head& h) { if (h.set.to != Target::trigger) h.ask = true; } // a head on a trigger waits for one
+    // Record, once there is a loop, switches looping off and on. When it's off each jack plays its own head once for each trigger,
+    // whatever its job is while it loops. Going off, the sound stops there and then. Coming back, each piece starts from its beginning.
+    void loopOrOnce()
+    {
+        single = ! single;
+        for (auto& h : heads)
+        {
+            h.held = h.ask = false;
+            h.cut = single;
+            start (h);
+        }
+    }
+    void start (Head& h) { if (h.set.to != Target::trigger && ! single) h.ask = true; } // a head on a trigger waits for one
 
     // A change of direction is a quick slow-down and back up the other way, as tape would, so nothing clicks. Then the triggers.
     void gates()
@@ -404,7 +416,7 @@ private:
             auto& h = heads[i];
             const double to = h.set.back ? -1 : 1;
             h.way = to > h.way ? std::min (to, h.way + by) : std::max (to, h.way - by);
-            const bool once = h.set.to == Target::trigger, playing = len && h.on;
+            const bool once = single || h.set.to == Target::trigger, playing = len && h.on;
             if (h.once && ! once && playing && ! h.active) h.ask = true;
             if (once && ! h.once && ! h.held)
             {
@@ -423,6 +435,12 @@ private:
         {
             if (h.active) go (h, h.at, false, h.fade);
             h.ask = false;
+            return;
+        }
+        if (h.cut)
+        {
+            h.cut = false;
+            if (h.active) go (h, h.at, false, h.fade);
             return;
         }
         if (h.ask)
@@ -512,7 +530,7 @@ private:
     void empty()
     {
         len = recorded = settling = 0;
-        rec = waiting = false;
+        rec = waiting = single = false;
         for (auto& h : heads)
         {
             h.active = h.leaving = h.held = false;
@@ -542,7 +560,7 @@ private:
     }
     void begun()
     {
-        rec = false;
+        rec = single = false;
         len = recorded;
         ++made;
         const double u = look.top;
@@ -660,7 +678,7 @@ private:
                     empty();
                 }
                 if (rec) finish();
-                else if (len) say ("HOLD CLEAR FIRST");
+                else if (len) loopOrOnce();
                 else if (waiting)
                 {
                     waiting = false;
@@ -682,6 +700,7 @@ private:
         auto& s = shared;
         s.rec = rec;
         s.waiting = waiting;
+        s.single = single;
         s.made = made;
         s.total = rec ? recorded : len;
         s.left = (double) (max - recorded) / rate;
@@ -712,7 +731,7 @@ private:
     int rate = 48000, max = 0, margin = 0, fadeMax = 0, startFade = 0, lead = 0, beforeSize = 1, shutLength = 1;
     struct Look { double top = 0, z = 0, last = 0, run = 0; int n = 0, k = 0, calm = 0, found = 0; } look;
     int bi = 0, recorded = 0, len = 0, after = 0, shut = 0, made = 0, noteLeft = 0, settling = 0;
-    bool rec = false, waiting = false;
+    bool rec = false, waiting = false, single = false;
     const char* note = "";
     uint32_t hist[120] = {}, starts[kStarts] = {}, random = 1;
 };

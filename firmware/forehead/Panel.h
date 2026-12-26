@@ -175,7 +175,7 @@ public:
     {
         flash[0] = 0;
         mute = "";
-        hand = std::max (hand, 0.);
+        hand = 0; // so that what the press did is on the top line at once
         send (Command::rec);
     }
     void clear (bool down, double ms) { hand = std::max (hand, 0.); clearSince = ! down ? -1 : clearSince < 0 ? ms : clearSince; }
@@ -304,13 +304,13 @@ public:
         const char* message = held > .15 ? (page ? "RESET" : "CLEAR") : ms - flashAt < 1200 && *flash ? flash : ! std::strcmp (now.note, mute) ? "" : now.note;
         const bool showing = ! *message && ! now.rec && now.total > 0;
         const bool someWait = showing && waiters (ms) && ms - hand > 1500;
-        if (page == playing) drawPlaying (message, someWait, from, span);
+        if (page == playing) drawPlaying (message, someWait, now.single && ms - hand > 1200, from, span);
         else drawSetup (message);
         if (held > .15) box (40, 1, 88 * held, 5);
         return dots;
     }
 
-    bool lamp (int i) const { return now.total > 0 && vol[i] > .01f; }
+    bool lamp (int i) const { return now.total > 0 && vol[i] > .01f && (! now.single || now.heads[i].playing); }
     bool recordLamp() const { return now.rec || now.waiting; }
     const Settings& settings() const { return kept; }
     bool inSetup() const { return page != playing; }
@@ -361,7 +361,7 @@ private:
         bool any = false;
         for (int i = 0; i < kHeads; ++i)
         {
-            const bool w = job[i] == Target::trigger && vol[i] > .01f && ! now.heads[i].playing;
+            const bool w = ! now.single && job[i] == Target::trigger && vol[i] > .01f && ! now.heads[i].playing;
             if (! w) since[i] = 0;
             else if (since[i] <= 0) since[i] = ms;
             waits[i] = w && ms - since[i] > 1000;
@@ -523,7 +523,7 @@ private:
     }
     int meter (double v) const { return (int) keep (nearest ((20 * std::log10 (std::max (v, 1e-5)) + 60) / 60 * 127), 0, 127); }
 
-    void drawPlaying (const char* message, bool someWait, double from, double span)
+    void drawPlaying (const char* message, bool someWait, bool single, double from, double span)
     {
         char t[24];
         const double seconds = now.total / rate;
@@ -535,6 +535,12 @@ private:
         }
         else if (now.waiting) text ("WAITING FOR SOUND", 0, 0);
         else if (now.total <= 0) text (useThreshold ? "EMPTY  THRESHOLD" : "EMPTY", 0, 0);
+        else if (single)
+        {
+            text ("TRIGGER", 1, 0);
+            right ("REC TO LOOP", 0);
+            flip (0, 0, W, 8);
+        }
         else
         {
             static const char* const names[] = { "POSITION", "SIZE", "PITCH", "DIRECTION" };
@@ -635,7 +641,7 @@ private:
                 std::memcpy (t, "REC ", 4);
                 time (now.total / rate, t + 4, sizeof (t) - 4);
             }
-            else std::snprintf (t, sizeof (t), now.waiting ? "WAITING" : "%d/4", page);
+            else std::snprintf (t, sizeof (t), now.waiting ? "WAITING" : now.single ? "TRIGGER" : "%d/4", page);
             right (t, 0);
             flip (0, 0, W, 8);
         }
