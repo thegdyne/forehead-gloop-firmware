@@ -184,7 +184,7 @@ function makeEngine(rate,maxSec){
     bins[b]=m/shown}
    return{moved:moved.slice(),left:(MAX-recorded)/rate,sig:sig.slice(),rec,waiting,level,total,note,made,bins:bins.slice(),from,span,zoom:z,auto,set:heads.map(h=>({pos:h.pos,z:h.z})),heads:heads.map(h=>({start:h.start,end:h.end,at:h.at,on:h.on,playing:h.active}))}}}}
 
-// The effects are core/Effects.h, compiled: the same ones the plugin and the module get. build-effects.sh puts them in this page.
+// The effects are Effects.h, compiled: the same ones the plugin and the module get. build-effects.sh puts them in this page.
 function makeFx(rate,bytes){const program=new WebAssembly.Module(bytes),need={};for(const i of WebAssembly.Module.imports(program))(need[i.module]??={})[i.name]=()=>0;
  const w=new WebAssembly.Instance(program,need).exports;w._initialize?.();const self=w.make(rate);let memory=null,view=[];
  const at=k=>{if(memory!==w.memory.buffer){memory=w.memory.buffer;view=[0,1,2,3,4,5,6,7,8].map(j=>new Float32Array(memory,w.buffer(j),128))}return view[k]};
@@ -229,7 +229,7 @@ const where=p=>{const n=Math.round(Math.abs(p)*100);return n<2?["BOTH",""]:[p<0?
 const moving=q=>S.set.some((t,i)=>to[i]===(q?"sset":"cset")&&Math.abs(t.amt)>=.02&&S.jack[i]!=="off");
 const long=q=>{const k=S.fx[q].type,l=moving(q)?view.moved[q]:S.fx[q].len[k];if(!q){if(k!==1)return Math.round(l*100)+"%";const f=500*Math.pow(88.2,l);return f<1000?Math.round(f)+"HZ":(f/1000).toFixed(1)+"KHZ"}return k<6?Math.round(l*100)+"%":Math.round((k<9?.06:.02)*Math.pow(20,l)*1000)+"MS"};
 const hz=f=>f<1000?String(Math.round(f)):(f/1000).toFixed(f<9950?1:0)+"K";
-// Where a filter sits when it is turned up this far, as in core/Filter.h.
+// Where a filter sits when it is turned up this far, as in Filter.h.
 const sits=x=>[,,[18000*Math.pow(150/18000,x)],[20*Math.pow(125,x)],[18000*Math.pow(1/12,x),20*Math.pow(45,x)]][S.fx[0].type]?.map(hz);
 const thing=q=>q?S.fx[1].type<6?"LENGTH":"TIME":["DRIVE","RATE"][S.fx[0].type]||"RESONANCE",AMT=["colour","fx"];
 const ready=()=>view.total&&!view.rec,lev=()=>!setup&&!view.total&&!view.rec;
