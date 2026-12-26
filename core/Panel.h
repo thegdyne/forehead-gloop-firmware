@@ -86,8 +86,9 @@ public:
         }
         if (step != pitch) look (i, step == size ? 0 : std::fabs (h.pos - was) * now.total, ms);
         tell (i);
-        hearAt[i] = -1;
-        if (step == position && h.z * seconds > 1 && h.z < .9999) hearAt[i] = ms + 160; // play from the new start. Size never interrupts
+        // Position plays from its new start at once, and again as it goes on turning. Nothing else ever interrupts.
+        if (step != position) hearAt[i] = -1;
+        else if (hearAt[i] < 0) hearAt[i] = std::max (ms, heardAt[i] + 90);
     }
 
     void click (int i)
@@ -171,6 +172,7 @@ public:
             if (hearAt[i] >= 0 && ms >= hearAt[i])
             {
                 hearAt[i] = -1;
+                heardAt[i] = ms;
                 send (Command::hear, 0, i);
             }
         }
@@ -557,7 +559,7 @@ private:
     HeadSet head[kHeads];
     struct { double last = -1e9, base = 0; int stopped = 0; bool trimming = false; } edge[kHeads];
     struct { int i = -1, want = -1; double span = 0, k = 0, from = 0, drift = 0, at = -1e9, fast = -1e9; } lens;
-    double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1;
+    double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, heardAt[kHeads] = { -1e9, -1e9, -1e9, -1e9 }, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1;
     float vol[kHeads] = {}, bins[W] = {};
     bool oweHead[kHeads] = {}, oweVolume[kHeads] = {}, inUse[kHeads] = {};
     bool useThreshold = false, zoomed = false, changed = false;
