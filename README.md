@@ -29,7 +29,7 @@ One recording, four heads, everything on one screen. Each column of the panel is
 - **Turn** a silver knob to change its own head. **Click** any of them to step all four through Position, Size and Pitch.
 - **Record** starts and stops, by hand or when a sound is loud enough. **Hold Clear** for a second to empty it.
 - **The small button** goes to Jacks (what each CV input moves), Outputs (A, B or both for each head), Effects, and back.
-- **Effects,** the small button's third page, for now only in the sketch: seven reverbs, two delays and a pitch shifter, one at a time, with its own amount for each head.
+- **Effects,** the small button's third page, for now only in the sketch: seven reverbs, three delays, a pitch shifter, saturation and a crusher, one at a time, with its own amount for each head.
 - Turning slowly on a short piece zooms the waveform in on it. It opens out again by itself.
 
 It plays the loop and nothing else: no live sound passes through.
@@ -68,7 +68,7 @@ tests/match/run.sh
 
 ## Changing the effects
 
-`core/Effects.h` puts together the blocks in `core/library`, which come from [open-starter](https://github.com/thegdyne/open-starter). The browser runs the same file, compiled: after a change, `sketch/build-effects.sh` puts it in the page (needs Zig).
+`core/Effects.h` puts together the blocks in `core/library`, which come from [open-starter](https://github.com/thegdyne/open-starter), and Tape Echo, Heat and Crush, grown from [Noise Engine](https://github.com/thegdyne/noise-engine). The browser runs the same file, compiled: after a change, `sketch/build-effects.sh` puts it in the page (needs Zig).
 
 ## Licence
 
