@@ -26,6 +26,7 @@ struct Command
     enum Type : uint8_t { none, head, vol, hold, hear, threshold, rec, clear } type = none;
     uint8_t i = 0;
     float v = 0;
+    int made = 0; // which recording it is about
     HeadSet set;
 };
 
@@ -244,13 +245,12 @@ private:
     void fresh()
     {
         std::memset (hist, 0, sizeof (hist));
-        blocks = 0;
+
     }
     void count (float p)
     {
         const double b = std::floor (120 + 20 * std::log10 (std::max ((double) p, 1e-6)) / .75);
         ++hist[(int) keep (b, 0, 119)];
-        ++blocks;
     }
     void peak (int i, float v)
     {
@@ -260,9 +260,14 @@ private:
     }
     double usual() const
     {
-        const double need = std::max (1., std::min (.6 * rate / kPeak, blocks * .1));
-        double n = 0;
-        for (int b = 119; b >= 0; --b)
+        // Silence doesn't count: only what is within 40 dB of the loudest.
+        int top = 119;
+        while (top > 0 && ! hist[top]) --top;
+        const int low = std::max (0, top - 53);
+        double heard = 0, n = 0;
+        for (int b = top; b >= low; --b) heard += hist[b];
+        const double need = std::max (1., std::min (.6 * rate / kPeak, heard * .1));
+        for (int b = top; b >= low; --b)
             if ((n += hist[b]) >= need) return std::pow (10., (b + 1 - 120) * .75 / 20);
         return 1e-6;
     }
@@ -470,10 +475,19 @@ private:
     void obey (const Command& c)
     {
         auto& h = heads[c.i & 3];
+        const bool old = c.made != made; // the controls hadn't seen this recording yet, so what they say about a piece is about the last one
         switch (c.type)
         {
             case Command::head:
+            {
+                const HeadSet piece = h.set;
                 h.set = c.set;
+                if (old)
+                {
+                    h.set.pos = piece.pos;
+                    h.set.z = piece.z;
+                    h.set.pitch = piece.pitch;
+                }
                 aim (c.i & 3);
                 if (! h.on)
                 {
@@ -481,12 +495,13 @@ private:
                     if (len) h.ask = 0;
                 }
                 break;
+            }
             case Command::vol:
                 h.vol = c.v;
                 h.gain = gainOf (c.v);
                 break;
             case Command::hold:
-                if (len && ! h.held)
+                if (! old && len && ! h.held)
                 {
                     h.held = true;
                     h.heldStart = h.start;
@@ -494,6 +509,7 @@ private:
                 }
                 break;
             case Command::hear:
+                if (old) break;
                 h.held = false;
                 if (c.v >= 0 && len && h.on) h.ask = c.v > 0;
                 break;
@@ -557,6 +573,5 @@ private:
     bool rec = false, waiting = false;
     const char* note = "";
     uint32_t hist[120] = {}, starts[kStarts] = {}, random = 1;
-    int blocks = 0;
 };
 } // namespace forehead

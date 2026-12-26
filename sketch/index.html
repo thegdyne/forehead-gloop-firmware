@@ -88,10 +88,11 @@ function makeEngine(rate,maxSec){
  const jacks=["off","off","off","off"],sig=[0,0,0,0];
  const heads=[0,1,2,3].map(()=>({pos:0,z:1,pitch:0,rev:false,on:false,vol:0,g:0,active:false,at:0,start:0,end:0,step:1,fade:1,whole:true,leaving:false,la:0,fl:0,fn:1,ask:-1,held:false,hs:0,he:0,amt:.5,to:"pos",pan:0,l:1,r:1,lt:1,rt:1}));
  const gainOf=v=>v<.5?Math.pow(2*v,1.6):Math.pow(4,2*v-1);let auto=1,roof=9;const hold=x=>{const a=Math.abs(x),k=roof*.75;return a<=k?x:Math.sign(x)*(k+(roof-k)*Math.tanh((a-k)/(roof-k)))};
- const hist=new Uint32Array(120),VOICE=.6;let blocks=0;
- const count=p=>{hist[Math.max(0,Math.min(119,Math.floor(120+20*Math.log10(Math.max(p,1e-6))/.75)))]++;blocks++};
- const fresh=()=>{hist.fill(0);blocks=0};
- function usual(){const need=Math.max(1,Math.min(.6*rate/PK,blocks*.1));let n=0;for(let b=119;b>=0;b--){n+=hist[b];if(n>=need)return Math.pow(10,(b+1-120)*.75/20)}return 1e-6}
+ const hist=new Uint32Array(120),VOICE=.6;
+ const count=p=>{hist[Math.max(0,Math.min(119,Math.floor(120+20*Math.log10(Math.max(p,1e-6))/.75)))]++;};
+ const fresh=()=>{hist.fill(0)};
+ // Silence doesn't count: only what is within 40 dB of the loudest.
+ function usual(){let top=119,heard=0;while(top>0&&!hist[top])top--;const low=Math.max(0,top-53);for(let b=top;b>=low;b--)heard+=hist[b];const need=Math.max(1,Math.min(.6*rate/PK,heard*.1));let n=0;for(let b=top;b>=low;b--){n+=hist[b];if(n>=need)return Math.pow(10,(b+1-120)*.75/20)}return 1e-6}
  const SHUT=Math.round(.012*rate);let shut=0;
  const cl=(v,a,b)=>v<a?a:v>b?b:v;
  const fold=(v,a,b)=>b<=a?a:cl(v<a?2*a-v:v>b?2*b-v:v,a,b);
@@ -134,7 +135,8 @@ function makeEngine(rate,maxSec){
   heads.forEach((h,i)=>{h.pos=i?chosen.at[i-1]:0;h.z=i?chosen.z:1;h.pitch=0;h.rev=false;h.on=true;h.held=false;aim(h);if(h.on)start(h)});}
  const soft=a=>Math.abs(a)<.8?a:Math.sign(a)*(.8+.19*Math.tanh((Math.abs(a)-.8)/.19));
  return{
-  cmd(c){const h=heads[c.i];
+  cmd(c){const h=heads[c.i],old=c.made!==undefined&&c.made!==made; // the controls hadn't seen this recording yet, so what they say about a piece is about the last one
+   if(old&&c.t==="head"){const{pos,z,pitch,rev,...rest}=c.v;c={...c,v:rest}}else if(old&&(c.t==="hold"||c.t==="hear"))return;
    if(c.t==="head"){const was=h.on;Object.assign(h,c.v);aim(h);if(len&&h.on&&!was)start(h)}
    else if(c.t==="vol"){h.vol=c.v;h.gain=gainOf(c.v)}
    else if(c.t==="jack")jacks[c.i]=c.v;
@@ -178,7 +180,7 @@ const TO=["pos","size","pitch","vol"],SAY={pos:"POS",size:"SIZE",pitch:"PITCH",v
 const MODES=["POSITION","SIZE","PITCH"];
 let eng=makeEngine(RATE,300),port=null,view=null,ctx=null,mode=0,flash="",flashT=0,waits=[0,0,0,0];
 const thrNow=()=>S.on?Math.pow(10,S.db/20):0;
-const send=c=>port?port.postMessage(c):eng.cmd(c);
+const send=c=>{c.made=S.made;port?port.postMessage(c):eng.cmd(c)}; // says which recording it is about
 const win=i=>send({t:"head",i,v:{...S.h[i],rev:false,on:true,to:S.set[i].to,amt:Math.abs(S.set[i].amt)<.02?0:S.set[i].amt}});
 const all=()=>{S.h.forEach((_,i)=>{win(i);send({t:"vol",i,v:S.vol[i]});send({t:"jack",i,v:S.jack[i]})});send({t:"input",v:S.input});send({t:"thr",v:thrNow()})};
 all();send({t:"load",v:loop0});view=eng.view();
@@ -275,7 +277,7 @@ $("power").onclick=async()=>{const b=$("power");
  catch(err){const p=ctx.createScriptProcessor(1024,1,2);p.onaudioprocess=e=>eng.process(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1),1024);p.connect(vol);window.keep=p}
  b.disabled=false;b.textContent="Turn sound off";b.setAttribute("aria-pressed",true)};
 let was=null;
-const take=v=>{view=v;if(!v.note)mute="";if(v.made!==S.made){S.made=v.made;S.h.forEach((h,i)=>Object.assign(h,{pos:v.set[i].pos,z:v.set[i].z,pitch:0}));stop.forEach(k=>k.trim=false);touched=0;mode=0;was=null}
+const take=v=>{view=v;if(!v.note)mute="";if(v.made!==S.made){S.made=v.made;S.h.forEach((h,i)=>Object.assign(h,{pos:v.set[i].pos,z:v.set[i].z,pitch:0}));stop.forEach(k=>k.trim=false);waits.forEach((w,i)=>{clearTimeout(w);waits[i]=0});touched=0;mode=0;was=null}
  const k=v.total+"|"+v.rec;if(k!==was&&!v.rec){was=k;show()}$("rec").setAttribute("aria-pressed",v.rec||v.waiting)};
 
 const cs=["small","big"].map(i=>$(i).getContext("2d")),img=cs[0].createImageData(128,64),px=new Uint8Array(128*64);
