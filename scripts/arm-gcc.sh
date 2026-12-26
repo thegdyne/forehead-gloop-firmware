@@ -1,4 +1,5 @@
-# Arm's compiler, always the same one, so that a file made on one computer is the same as one made on another. For make-bin.sh.
+# Arm's compiler, always the same version. For make-bin.sh. The same computer makes the same file every time. A Mac's came out 8 bytes
+# different from Linux's, so the file to give people is the one that was tried on a real Gloop.
 # It is fetched once, into build, and checked. Nothing is installed. ARM_GCC=<folder> uses one you have, at your own risk.
 gcc_version=15.2.1-1.1
 if [ -n "${ARM_GCC:-}" ]; then
