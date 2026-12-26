@@ -34,7 +34,11 @@ public:
 
 private:
     struct Side { float last = 0, held = 0; };
-    static constexpr float hot = 2.8f, bend = 8, levels = 7; // 7 up, 7 down and nothing: 4 bits
+    static constexpr float hot = 2.8f;
+    // 7 up, 7 down and nothing: 4 bits. Height n is (9^(n/7) - 1) / 8, and a sound is given the nearest on that curve.
+    // Written down, as working them out for every sound took more room than all the rest of this.
+    static constexpr float heights[8] = { 0, 0.0460922633f, 0.109180501f, 0.195531775f, 0.313724055f, 0.475498332f, 0.69692495f, 1 };
+    static constexpr float above[7] = { 0.0212413516f, 0.0751661107f, 0.148974983f, 0.25f, 0.38827679f, 0.577541502f, 0.836595325f }; // the least that gets each height
 
     static float one (Side& s, float x, bool due, float since)
     {
@@ -51,8 +55,9 @@ private:
     static float convert (float x)
     {
         const float a = std::fabs (x), top = a < .7f ? a : .7f + .3f * std::tanh ((a - .7f) / .3f);
-        const float code = std::floor (std::log1p (bend * top) / std::log1p (bend) * levels + .5f) / levels;
-        return std::copysign ((std::pow (1 + bend, code) - 1) / bend, x);
+        int n = 0;
+        while (n < 7 && top >= above[n]) ++n;
+        return std::copysign (heights[n], x);
     }
 
     Side sides[4];
