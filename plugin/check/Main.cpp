@@ -223,7 +223,7 @@ int main (int argc, char** argv)
         press (cc::record);
         h = play (2, false);
         say (h.a > .02f && h.a < 1.5f, ("plays " + plugin->firmwareName()).toRawUTF8());
-        if (dropped.hasFileExtension ("bin"))
+        if (dropped.getFileName().startsWith ("Gloop_")) // where the original writes what a knob does
         {
             const auto top = [&] { return std::vector<uint8_t> (plugin->screen.begin() + 128 * 3 + 88, plugin->screen.begin() + 128 * 3 + 126); };
             const auto was = top();

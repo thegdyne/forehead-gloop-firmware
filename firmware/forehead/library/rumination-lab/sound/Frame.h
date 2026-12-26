@@ -1,5 +1,12 @@
 #pragma once
 
+// For a small processor, where the whole program is built to be small. RUMINATION_FAST is a function that has to be quick
+// all the same; RUMINATION_IN goes straight into whatever calls it. Neither changes what they work out.
+#ifndef RUMINATION_FAST
+#define RUMINATION_FAST
+#endif
+#define RUMINATION_IN __attribute__ ((always_inline))
+
 #include <cmath>
 
 // Shared by the sound blocks in this folder.

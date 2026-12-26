@@ -2,6 +2,7 @@
 // its Tape, Tube and Crunch circuits, one after another on one knob. Tape is soft and rolled off, Tube glows with even
 // harmonics, Crunch clips hard. The loud parts stay as loud as they were, so what turns up is the body and the ends of words.
 #pragma once
+#include "library/rumination-lab/sound/Frame.h"
 #include <algorithm>
 #include <cmath>
 
@@ -32,10 +33,12 @@ public:
         const float loud = .22f, u = loud * want.gain;
         want.level = (float) std::pow (10, -.17 * drive) * loud / ((1 - want.curve) * std::tanh (u) + want.curve * std::min (1.f, u));
     }
-    void tick (float* sound, int count) // one sample of each, up to 4
+    RUMINATION_FAST void tick (float* sound, int count) // one sample of each, up to 4
     {
         const auto follow = [&] (float& a, float b) { a += (b - a) * glide; };
+        const float before = now.curve;
         follow (now.curve, want.curve);
+        same = now.curve == before;
         follow (now.lean, want.lean);
         follow (now.top, want.top);
         follow (now.gain, want.gain);
@@ -45,7 +48,7 @@ public:
 
 private:
     struct Circuit { float curve = .4f, lean = .09f, top = .6f, gain = 4, level = .5f; } now, want;
-    struct Side { float last = 0, a = 0, b = 0, dc = 0; };
+    struct Side { double sum = 0; float last = 0, a = 0, b = 0, dc = 0; bool known = false; };
 
     // The curve, and what it adds up to. Taking the difference of that keeps the harmonics from folding back as wrong notes.
     float shape (float u) const { return (1 - now.curve) * std::tanh (u) + now.curve * std::clamp (u, -1.f, 1.f); }
@@ -57,7 +60,15 @@ private:
     float one (Side& s, float x) const
     {
         const float in = x * now.gain, u = in + now.lean * std::fabs (in), step = u - s.last;
-        const float y = std::fabs (step) > 1e-2f ? (float) ((sum (u) - sum (s.last)) / step) : shape (.5f * (u + s.last));
+        float y;
+        if (std::fabs (step) > 1e-2f)
+        {
+            const double here = sum (u);
+            y = (float) ((here - (same && s.known ? s.sum : sum (s.last))) / step);
+            s.sum = here; // the next sample wants it again
+        }
+        else y = shape (.5f * (u + s.last));
+        s.known = std::fabs (step) > 1e-2f;
         s.last = u;
         s.a += (y - s.a) * now.top;
         s.b += (s.a - s.b) * now.top;
@@ -66,6 +77,7 @@ private:
     }
 
     Side sides[4];
+    bool same = false;
     double rate = 48000;
     float glide = .002f, low = .003f;
 };

@@ -685,10 +685,16 @@ private:
 
     static constexpr const char* jobNames[] = { "POS", "SIZE", "PITCH", "V/OCT", "VOL", "TRIG", "C.AMT", "C.SET", "S.AMT", "S.SET" };
 
+    static void thousands (double f, char* o, size_t n, const char* unit) // 4400 is 4.4. The module's printf can't do a fraction
+    {
+        const int tenths = std::clamp (nearest (f / 100), 0, 9999);
+        std::snprintf (o, n, "%d.%d%s", tenths / 10, tenths % 10, unit);
+    }
     static void hertz (double f, char* o, size_t n)
     {
         if (f < 1000) std::snprintf (o, n, "%d", nearest (f));
-        else std::snprintf (o, n, f < 9950 ? "%.1fK" : "%.0fK", f / 1000);
+        else if (f < 9950) thousands (f, o, n, "K");
+        else std::snprintf (o, n, "%dK", nearest (f / 1000));
     }
     void drawEffect (int q)
     {
@@ -705,7 +711,7 @@ private:
         if (q ? f.type < Space::delay : f.type != Colour::crushing) std::snprintf (v, sizeof (v), "%d%%", nearest (x * 100));
         else if (q) std::snprintf (v, sizeof (v), "%dMS", nearest ((f.type < Space::slipping ? Space::delaySeconds (x) : Space::slipSeconds (x)) * 1000));
         else if (const double hz = Colour::crushHz (x); hz < 1000) std::snprintf (v, sizeof (v), "%dHZ", nearest (hz));
-        else std::snprintf (v, sizeof (v), "%.1fKHZ", hz / 1000);
+        else thousands (hz, v, sizeof (v), "KHZ");
         if (q) what = f.type < Space::delay ? "LENGTH" : "TIME";
         else what = f.type == Colour::heating ? "DRIVE" : f.type == Colour::crushing ? "RATE" : "RESONANCE";
         std::snprintf (t, sizeof (t), "%s %s", what, v);

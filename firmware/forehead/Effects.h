@@ -106,6 +106,7 @@ public:
         tape.prepare (rate);
         slip.prepare (rate);
         step = (float) (1 / (.012 * rate));
+        rest = (int) (3 * rate);
         choose();
     }
 
@@ -118,16 +119,33 @@ public:
         if (type == wanted) choose();
     }
 
-    void process (const float* inL, const float* inR, float* outL, float* outR, int n)
+    RUMINATION_FAST void process (const float* inL, const float* inR, float* outL, float* outR, int n)
     {
         for (int i = 0; i < n; ++i)
         {
-            if (type != wanted && gain <= 0)
+            // Nothing in, and nothing out for longer than any of them can wait: there is nothing to work out
+            if (inL[i] != 0 || inR[i] != 0 || type != wanted || gain < 1) still = 0;
+            else if (still >= rest)
             {
-                if (const int k = line (type); k >= 0) wiping[k] = 0; // the next time it is picked, its old repeats are gone
+                outL[i] = outR[i] = 0;
+                wipe (64);
+                continue;
+            }
+            if (gain <= 0 && (leaving || type != wanted)) // from one to the other
+            {
+                if (! leaving)
+                    if (const int k = line (type); k >= 0) wiping[k] = 0; // the next time it is picked, its old repeats are gone
+                leaving = true;
+                outL[i] = outR[i] = 0;
+                if (const int k = line (wanted); k >= 0 && wiping[k] < length (k))
+                {
+                    wipe (k, 256);
+                    continue;
+                }
+                leaving = false;
                 type = wanted;
-                wipe (1 << 30);
                 choose();
+                continue;
             }
             wipe (64);
             gain = std::clamp (gain + (type == wanted ? step : -step), 0.f, 1.f);
@@ -143,6 +161,7 @@ public:
             const float g = gain * trims[type];
             outL[i] = f.left * g;
             outR[i] = f.right * g;
+            still = std::fabs (f.left) + std::fabs (f.right) > 1e-7f ? 0 : still + 1;
         }
     }
 
@@ -150,18 +169,20 @@ private:
     static constexpr float trims[count] = { 1, 1, 1, 1.8f, 1, 1, 1, 1, 1, .75f }; // so that they come out about as loud as each other on a voice
 
     static int line (int t) { return t == delay || t == pingPong ? 0 : t == tapeEcho ? 1 : t == slipping ? 2 : -1; }
-    void wipe (int samples) // a little at a time once it has gone quiet, or the rest at once if it is wanted again
+    int length (int k) const { return k == 0 ? echo.length() : k == 1 ? tape.length() : slip.length(); }
+    void wipe (int k, int samples)
+    {
+        const int n = std::min (samples, length (k) - wiping[k]);
+        if (n <= 0) return;
+        if (k == 0) echo.wipe (wiping[k], n);
+        else if (k == 1) tape.wipe (wiping[k], n);
+        else slip.wipe (wiping[k], n);
+        wiping[k] += n;
+    }
+    void wipe (int samples) // a little at a time once it has gone quiet
     {
         for (int k = 0; k < 3; ++k)
-        {
-            const int length = k == 0 ? echo.length() : k == 1 ? tape.length() : slip.length();
-            if (wiping[k] >= length || (samples < length) == (k == line (type))) continue;
-            const int n = std::min (samples, length - wiping[k]);
-            if (k == 0) echo.wipe (wiping[k], n);
-            else if (k == 1) tape.wipe (wiping[k], n);
-            else slip.wipe (wiping[k], n);
-            wiping[k] += n;
-        }
+            if (k != line (type)) wipe (k, samples);
     }
     void choose()
     {
@@ -182,5 +203,7 @@ private:
     int type = hall, wanted = hall, wiping[3] = { 1 << 30, 1 << 30, 1 << 30 };
     double amount = .5;
     float gain = 1, step = .002f;
+    int still = 0, rest = 1 << 30; // samples since anything was heard, and how many are enough
+    bool leaving = false;
 };
 } // namespace forehead

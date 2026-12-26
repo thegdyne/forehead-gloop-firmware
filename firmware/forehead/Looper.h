@@ -90,7 +90,7 @@ public:
         chosen[0] = { Colour::heating, Colour::usual[Colour::heating] };
         chosen[1] = { Space::hall, Space::usual[Space::hall] };
         for (int q = 0; q < 2; ++q) moved[q] = chosen[q].setting;
-        bi = recorded = len = after = shut = made = 0;
+        bi = recorded = len = after = shut = made = settling = 0;
         rec = waiting = false;
         note = "";
         noteLeft = 0;
@@ -250,7 +250,7 @@ private:
     }
 
     // ---- one sample of everything but the effects
-    void play (float x, int i, const float* jacks)
+    RUMINATION_FAST void play (float x, int i, const float* jacks)
     {
         if (i % kEvery == 0)
         {
@@ -273,7 +273,13 @@ private:
         }
         else
             for (auto& lane : raw) lane[i] = 0;
-        if (rec)
+        if (settling)
+        {
+            if (after > 0) buf[2 * margin + recorded - after--] = x;
+            for (int e = std::min (look.k + kLook, look.n); look.k < e; ++look.k) consider (look.k);
+            if (! --settling) begun();
+        }
+        else if (rec)
         {
             buf[margin + recorded] = x;
             peak (recorded, size);
@@ -289,7 +295,7 @@ private:
         if (++bi == beforeSize) bi = 0;
     }
     // Each head on its own: its colour, its volume, its place. Then what goes into the space they share.
-    void mix (float* outA, float* outB, int n)
+    RUMINATION_FAST void mix (float* outA, float* outB, int n)
     {
         for (int q = 0; q < 2; ++q)
         {
@@ -451,7 +457,7 @@ private:
         else if (! kept && (back ? h.at > b + reach : h.at < a - reach))
             go (h, first (h), true, f);
     }
-    float read (double at) const
+    RUMINATION_IN float read (double at) const
     {
         const double whole = std::floor (at);
         int i = (int) whole;
@@ -505,7 +511,7 @@ private:
     }
     void empty()
     {
-        len = recorded = 0;
+        len = recorded = settling = 0;
         rec = waiting = false;
         for (auto& h : heads)
         {
@@ -514,20 +520,32 @@ private:
             h.ask = false;
         }
     }
+    // The end of a recording. Looking through it for the pieces is a lot of work at once for the module, so it's spread over the next
+    // moment: 18 ms after five minutes, and less than 1 ms after ten seconds. Then the loop starts.
     void finish()
     {
-        rec = false;
+        if (settling) return;
         if (recorded < .1 * rate)
         {
             empty();
             say ("TOO SHORT");
             return;
         }
-        len = recorded;
         after = margin;
-        std::memset (buf + margin + len, 0, (size_t) margin * sizeof (float));
+        std::memset (buf + margin + recorded, 0, (size_t) margin * sizeof (float));
+        look = {};
+        look.top = usual();
+        look.n = recorded / kPeak;
+        look.z = std::min (1.5 * rate, recorded / 4.);
+        look.last = recorded - look.z;
+        settling = 1 + look.n / kLook;
+    }
+    void begun()
+    {
+        rec = false;
+        len = recorded;
         ++made;
-        const double u = usual();
+        const double u = look.top;
         boost = u > .0002 ? (float) std::min (8., .6 / u) : 1;
         roof = (float) std::max (.001, 1.8 * u);
         double at[3], z;
@@ -546,25 +564,26 @@ private:
             start (h);
         }
     }
+    // Is this the start of a sound? Not if the piece would have a bang in it.
+    void consider (int k)
+    {
+        if (peaks[k] > .25 * look.top && peaks[k] > 2.2 * look.run + .02 * look.top)
+        {
+            const double here = std::max (0, (k - 1) * kPeak);
+            const double end = std::min ((double) look.n, k + look.z / kPeak);
+            look.calm = std::max (look.calm, k);
+            while (look.calm < end && peaks[look.calm] <= 3 * look.top) ++look.calm; // nothing from k to here is a bang
+            if (look.calm >= end && here > rate * .2 && here < look.last && look.found < kStarts && (! look.found || here - starts[look.found - 1] > .1 * rate))
+                starts[look.found++] = (uint32_t) here;
+        }
+        look.run += (peaks[k] - look.run) * .15;
+    }
     // Heads 2 to 4 each land on the start of a different sound, and never on a bang.
     void pick (double* at, double& size)
     {
-        const double top = usual(), z = std::min (1.5 * rate, len / 4.), last = len - z;
-        const int n = len / kPeak;
-        int found = 0, got = 0;
-        double run = 0;
-        for (int k = 0; k < n; ++k)
-        {
-            if (peaks[k] > .25 * top && peaks[k] > 2.2 * run + .02 * top)
-            {
-                const double here = std::max (0, (k - 1) * kPeak);
-                bool bang = false;
-                for (int q = k; q < std::min ((double) n, k + z / kPeak) && ! bang; ++q) bang = peaks[q] > 3 * top;
-                if (! bang && here > rate * .2 && here < last && found < kStarts && (! found || here - starts[found - 1] > .1 * rate))
-                    starts[found++] = (uint32_t) here;
-            }
-            run += (peaks[k] - run) * .15;
-        }
+        const double z = look.z, last = look.last;
+        const int found = look.found;
+        int got = 0;
         for (double gap = len / 5.; got < 3 && gap > 1; gap /= 2)
             for (int t = 0; t < 40 && got < 3; ++t)
             {
@@ -679,7 +698,7 @@ private:
     }
 
     static constexpr uint32_t kQueue = 128;
-    static constexpr int kStarts = 4096;
+    static constexpr int kStarts = 4096, kLook = 64; // kLook: peaks to look at for each sample
     Command queue[kQueue];
     std::atomic<uint32_t> written { 0 }, taken { 0 }, turnstile { 0 };
     State shared;
@@ -691,7 +710,8 @@ private:
     float *buf = nullptr, *peaks = nullptr, *before = nullptr;
     float glide = 0, fall = 0, level = 0, threshold = 0, boost = 1, roof = 9, jack[kHeads] = {};
     int rate = 48000, max = 0, margin = 0, fadeMax = 0, startFade = 0, lead = 0, beforeSize = 1, shutLength = 1;
-    int bi = 0, recorded = 0, len = 0, after = 0, shut = 0, made = 0, noteLeft = 0;
+    struct Look { double top = 0, z = 0, last = 0, run = 0; int n = 0, k = 0, calm = 0, found = 0; } look;
+    int bi = 0, recorded = 0, len = 0, after = 0, shut = 0, made = 0, noteLeft = 0, settling = 0;
     bool rec = false, waiting = false;
     const char* note = "";
     uint32_t hist[120] = {}, starts[kStarts] = {}, random = 1;
