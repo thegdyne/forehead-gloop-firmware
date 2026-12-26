@@ -44,6 +44,8 @@ public:
             filter[k - lowPass].prepare (rate, (Filter::Kind) (k - lowPass));
         }
         step = (float) (1 / (.012 * rate));
+        rest = (int) (.15 * rate);
+        for (int& d : down) d = rest;
     }
     void set (int newType, double amount)
     {
@@ -57,8 +59,13 @@ public:
     }
     void process (float* const* sound, const float* turned, int n) // each head's own, in place, and how far each is turned up
     {
-        for (auto& f : filter)
-            for (int k = 0; k < heads; ++k) f.close (k, turned[k]);
+        bool used[heads]; // a head that is turned down is left out, once it has faded
+        for (int k = 0; k < heads; ++k)
+        {
+            down[k] = turned[k] > 0 ? 0 : std::min (down[k] + n, rest);
+            used[k] = down[k] < rest;
+            for (auto& f : filter) f.close (k, turned[k]);
+        }
         for (int i = 0; i < n; ++i)
         {
             float in[heads], sum[heads] = {}, all = 0;
@@ -70,9 +77,9 @@ public:
                 if (share[t] <= 0) continue;
                 float a[heads];
                 for (int k = 0; k < heads; ++k) a[k] = in[k];
-                if (t == heating) heat.tick (a, heads);
-                else if (t == crushing) crush.tick (a, heads);
-                else filter[t - lowPass].tick (a);
+                if (t == heating) heat.tick (a, heads, used);
+                else if (t == crushing) crush.tick (a, heads, used);
+                else filter[t - lowPass].tick (a, used);
                 for (int k = 0; k < heads; ++k) sum[k] += a[k] * share[t];
                 all += share[t];
             }
@@ -87,6 +94,34 @@ private:
     int type = heating;
     double amounts[count] = { usual[0], usual[1], usual[2], usual[3], usual[4] };
     float share[count] = { 1 }, step = .002f;
+    int down[heads] = {}, rest = 7200;
+};
+
+// Two samples into one and back again, with nothing above a quarter of the rate: five allpasses, in two lanes.
+class Half
+{
+public:
+    RUMINATION_IN float down (float first, float second) { return .5f * (lane (0, second) + lane (1, first)); }
+    RUMINATION_IN void up (float x, float& first, float& second)
+    {
+        first = lane (0, x);
+        second = lane (1, x);
+    }
+
+private:
+    RUMINATION_IN float lane (int from, float x)
+    {
+        for (int k = from; k < 5; k += 2)
+        {
+            const float y = (x - out[k]) * by[k] + in[k];
+            in[k] = x;
+            out[k] = y;
+            x = y;
+        }
+        return x;
+    }
+    static constexpr float by[5] = { .0829473570f, .285641118f, .519643574f, .729134762f, .910330669f };
+    float in[5] = {}, out[5] = {};
 };
 
 class Space
@@ -98,9 +133,13 @@ public:
     static double delaySeconds (double x) { return .06 * std::pow (20., x); } // Delay, Ping Pong and Tape Echo
     static double slipSeconds (double x) { return .02 * std::pow (20., x); }
 
-    void prepare (double rate)
+    // light: the reverbs run at half the rate, for about half the work. What they lose is above 11 kHz, and the dry sound loses nothing.
+    void prepare (double rate, bool lighter = kLight)
     {
-        spaces.prepare (rate);
+        light = lighter;
+        for (auto& h : halves) h = {};
+        second = false;
+        spaces.prepare (light ? rate / 2 : rate);
         echo.prepare (rate);
         tape.set (.3);
         tape.prepare (rate);
@@ -156,7 +195,7 @@ public:
                 case delay: case pingPong: f = echo.tick (f); break;
                 case tapeEcho: tape.tick (f.left, f.right); break;
                 case slipping: f = slip.tick (.5f * (f.left + f.right)); break;
-                default: f = spaces.tick (f);
+                default: f = light ? half (f) : spaces.tick (f);
             }
             const float g = gain * trims[type];
             outL[i] = f.left * g;
@@ -184,6 +223,19 @@ private:
         for (int k = 0; k < 3; ++k)
             if (k != line (type)) wipe (k, samples);
     }
+    RUMINATION_IN rumination::Frame half (rumination::Frame f)
+    {
+        const auto out = second ? later : now;
+        if (! second) before = f;
+        else
+        {
+            const auto wet = spaces.tick ({ halves[0].down (before.left, f.left), halves[1].down (before.right, f.right) });
+            halves[2].up (wet.left, now.left, later.left);
+            halves[3].up (wet.right, now.right, later.right);
+        }
+        second = ! second;
+        return out;
+    }
     void choose()
     {
         const double turn = 2 * amount - 1;
@@ -196,7 +248,15 @@ private:
         }
     }
 
+#ifdef RUNR_MODULE
+    static constexpr bool kLight = true;
+#else
+    static constexpr bool kLight = false;
+#endif
     rumination::Spaces spaces;
+    Half halves[4]; // left and right in, left and right out
+    rumination::Frame before {}, now {}, later {};
+    bool light = kLight, second = false;
     rumination::Echo echo;
     TapeEcho tape;
     rumination::Slip slip;

@@ -58,14 +58,15 @@ public:
         low = 0.0f;
     }
 
-    Frame tick (float in) noexcept
+    RUMINATION_FAST Frame tick (float in) noexcept
     {
         window += (target - window) * static_cast<double> (glide);
         forward += ((settings.direction < 2 ? 1.0f : 0.0f) - forward) * glide;
         backward += ((settings.direction > 0 ? 1.0f : 0.0f) - backward) * glide;
 
-        const auto mainForward = read (0, mainSpeed), mainBackward = read (1, -mainSpeed);
-        const auto harmonyForward = read (2, harmonySpeed), harmonyBackward = read (3, -harmonySpeed);
+        const bool turned = backward > 0.0f; // the backwards voices, only when they can be heard
+        const auto mainForward = read (0, mainSpeed), mainBackward = turned ? read (1, -mainSpeed) : 0.0f;
+        const auto harmonyForward = read (2, harmonySpeed), harmonyBackward = turned ? read (3, -harmonySpeed) : 0.0f;
         // Both: forwards towards the left, backwards towards the right.
         const auto both = forward * backward;
         const auto narrow = 1.0f - 0.7f * both;

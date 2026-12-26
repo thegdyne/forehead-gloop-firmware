@@ -57,7 +57,8 @@ public:
             if (f.part == 0)
             {
                 auto& much = q ? head[i].space : head[i].colour;
-                much = keep (much + by * .006, 0, 1);
+                const double next = much + by * .006;
+                much = next >= kLeast ? std::min (1., next) : by > 0 ? kLeast : 0; // a whisper costs as much as a shout, so there is none
                 tell (i);
                 return;
             }
@@ -359,6 +360,7 @@ private:
     enum { playing, jacks, outputs, colour, space };
     enum { position, size, pitch, direction };
 
+    static constexpr double kLeast = .03; // the least of an effect there is, besides none
     static double keep (double v, double a, double b) { return std::min (b, std::max (a, v)); }
     bool isEmpty() const { return ! page && now.total <= 0 && ! now.rec; }
     void hush (double ms)

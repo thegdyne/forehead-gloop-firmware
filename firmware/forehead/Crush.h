@@ -23,13 +23,14 @@ public:
         for (auto& s : sides) s = {};
     }
     void set (double hz) { step = std::min (1., hz / rate); }
-    void tick (float* sound, int count) // one sample of each, up to 4
+    void tick (float* sound, int count, const bool* used) // one sample of each that is used, up to 4
     {
         phase += step;
         const bool due = phase >= 1;
         if (due) phase -= 1;
         const float since = due ? (float) (phase / step) : 0; // how long ago, in host samples: 0 to 1
-        for (int k = 0; k < count; ++k) sound[k] = one (sides[k], sound[k], due, since);
+        for (int k = 0; k < count; ++k)
+            if (used[k]) sound[k] = one (sides[k], sound[k], due, since);
     }
 
 private:

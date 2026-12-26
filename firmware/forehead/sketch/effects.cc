@@ -15,6 +15,7 @@ EXPORT ("make") Both* make (double rate)
     e->space.prepare (rate);
     return e;
 }
+EXPORT ("light") void light (Both* e, double rate, int on) { e->space.prepare (rate, on != 0); }
 EXPORT ("buffer") float* buffer (int k) { return block[k]; }
 EXPORT ("set") void set (Both* e, int which, int type, double amount) { which ? e->space.set (type, amount) : e->colour.set (type, amount); }
 EXPORT ("colour") void colour (Both* e, int n)

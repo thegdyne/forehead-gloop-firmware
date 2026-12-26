@@ -33,7 +33,7 @@ public:
         const float loud = .22f, u = loud * want.gain;
         want.level = (float) std::pow (10, -.17 * drive) * loud / ((1 - want.curve) * std::tanh (u) + want.curve * std::min (1.f, u));
     }
-    RUMINATION_FAST void tick (float* sound, int count) // one sample of each, up to 4
+    RUMINATION_FAST void tick (float* sound, int count, const bool* used) // one sample of each that is used, up to 4
     {
         const auto follow = [&] (float& a, float b) { a += (b - a) * glide; };
         const float before = now.curve;
@@ -43,7 +43,8 @@ public:
         follow (now.top, want.top);
         follow (now.gain, want.gain);
         follow (now.level, want.level);
-        for (int k = 0; k < count; ++k) sound[k] = one (sides[k], sound[k]);
+        for (int k = 0; k < count; ++k)
+            if (used[k]) sound[k] = one (sides[k], sound[k]);
     }
 
 private:

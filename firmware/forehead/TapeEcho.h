@@ -3,6 +3,7 @@
 // and there is a little spring behind it. Added: lows are lost too, so it thins into mumbling instead of building up to a boom,
 // and the tape has worn patches.
 #pragma once
+#include "library/rumination-lab/sound/Frame.h"
 #include "library/timelooper/TickMath.h"
 #include <algorithm>
 #include <cmath>
@@ -37,7 +38,7 @@ public:
         want = std::clamp (seconds, .01, longest) * rate;
         if (delay <= 0) delay = want;
     }
-    void tick (float& left, float& right)
+    RUMINATION_FAST void tick (float& left, float& right)
     {
         delay += std::clamp ((want - delay) * glide, -.5, .5); // the motor takes a moment, so the pitch bends
         turn (wow, .7);

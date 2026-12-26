@@ -478,6 +478,7 @@ public:
             diffusion2 = wantDiffusion2;
             fresh = false;
         }
+        moving = static_cast<int> (20.0 / glide);
     }
 
     // How fast the tank drifts, in Hz (the paper's is about 1).
@@ -495,19 +496,37 @@ public:
     RUMINATION_FAST void tick (float in, float side, float& left, float& right, float& diffused, float& diffusedSide) noexcept
     {
         const auto g = static_cast<float> (glide);
-        for (std::size_t i = 0; i < parts; ++i)
+        if (moving > 0) // the lengths are still on their way. Then they are there, exactly
         {
-            nowA[i] += glide * (wantA[i] - nowA[i]);
-            nowB[i] += glide * (wantB[i] - nowB[i]);
+            const bool there = --moving == 0;
+            for (std::size_t i = 0; i < parts; ++i)
+            {
+                nowA[i] = there ? wantA[i] : nowA[i] + glide * (wantA[i] - nowA[i]);
+                nowB[i] = there ? wantB[i] : nowB[i] + glide * (wantB[i] - nowB[i]);
+            }
+            for (std::size_t i = 0; i < taps; ++i)
+                nowTap[i] = there ? wantTap[i] : nowTap[i] + glide * (wantTap[i] - nowTap[i]);
         }
-        for (std::size_t i = 0; i < taps; ++i)
-            nowTap[i] += glide * (wantTap[i] - nowTap[i]);
         gMid += g * (wantMid - gMid);
         diffusion2 += g * (wantDiffusion2 - diffusion2);
-        phase += step;
-        if (phase > 6.283185307179586)
-            phase -= 6.283185307179586;
-        const auto wobA = static_cast<float> (std::sin (phase)) * excursion, wobB = static_cast<float> (std::cos (phase)) * excursion;
+        if (untilWobble == 0) // the drift takes about a second to go round, so it is worked out every so often, with a straight line between
+        {
+            untilWobble = wobbleEvery;
+            if (! drifting) // it starts where it is
+            {
+                wobA = static_cast<float> (std::sin (phase)) * excursion;
+                wobB = static_cast<float> (std::cos (phase)) * excursion;
+                drifting = true;
+            }
+            phase += step * wobbleEvery;
+            if (phase > 6.283185307179586)
+                phase -= 6.283185307179586;
+            byA = (static_cast<float> (std::sin (phase)) * excursion - wobA) / wobbleEvery;
+            byB = (static_cast<float> (std::cos (phase)) * excursion - wobB) / wobbleEvery;
+        }
+        --untilWobble;
+        wobA += byA;
+        wobB += byB;
 
         flip = -flip;   // a speck of noise keeps silence out of denormals
         bandwidth += bw * ((hold ? 0.0f : in) - bandwidth);
@@ -670,6 +689,10 @@ private:
     bool hold = false;
     Octave octaveA, octaveB;
     float climb = 0.0f, climbCut = 0.01f, lowA = 0.0f, lowB = 0.0f;
+    static constexpr int wobbleEvery = 32;
+    int moving = 0, untilWobble = 0;
+    bool drifting = false;
+    float wobA = 0.0f, wobB = 0.0f, byA = 0.0f, byB = 0.0f;
 };
 
 // The walls: count reflections between from and to seconds, louder the earlier, alternately off the left and the
@@ -720,6 +743,7 @@ public:
             gainL[i] = g * side;
             gainR[i] = g * (1.35f - side);
         }
+        moving = static_cast<int> (20.0 / glide); // twenty times the glide's own time: there, to the last thousandth of a sample
         fresh = false;
         darkStep = onePole (darkHz, rate);
     }
@@ -732,9 +756,14 @@ public:
         darkSide += darkStep * (side - darkSide);
         lineSide.write (darkSide);
         left = right = 0.0f;
+        if (moving > 0)
+        {
+            const bool there = --moving == 0;
+            for (std::size_t i = 0; i < n; ++i)
+                taps[i] = there ? wantTap[i] : taps[i] + glide * (wantTap[i] - taps[i]);
+        }
         for (std::size_t i = 0; i < n; ++i)
         {
-            taps[i] += glide * (wantTap[i] - taps[i]);
             const auto v = line.read (taps[i]), s = lineSide.read (taps[i]);
             const auto g = 0.5f * (gainL[i] + gainR[i]);
             left += gainL[i] * v + g * s;
@@ -749,6 +778,7 @@ private:
     std::array<float, most> gainL {}, gainR {};
     std::size_t n = 0;
     float dark = 0.0f, darkSide = 0.0f, darkStep = 0.5f;
+    int moving = 0;
     bool fresh = true;
 };
 

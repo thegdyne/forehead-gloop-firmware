@@ -59,7 +59,7 @@ public:
         }
     }
 
-    Frame tick (Frame in) noexcept
+    RUMINATION_FAST Frame tick (Frame in) noexcept
     {
         // A new time is reached like tape changing speed: never by more than half, so turning
         // Time bends the repeats instead of tearing through them.

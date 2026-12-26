@@ -48,13 +48,16 @@ public:
     }
     void close (int i, float amount) { side[i].want = std::clamp (amount, 0.f, 1.f); }
 
-    void tick (float* sound) // one sample of each head
+    void tick (float* sound, const bool* used) // one sample of each head that is used
     {
         if (at == 0)
             for (auto& h : side)
             {
-                h.closed += (h.want - h.closed) * glide;
-                tune (h);
+                if (h.closed != h.want) // it has somewhere to go
+                {
+                    h.closed = std::fabs (h.want - h.closed) < 1e-5 ? h.want : h.closed + (h.want - h.closed) * glide;
+                    tune (h);
+                }
                 h.by1 = (h.to1 - h.g1) / kStep;
                 h.by2 = (h.to2 - h.g2) / kStep;
             }
@@ -63,6 +66,7 @@ public:
         level += (wantLevel - level) * .002f;
         for (int i = 0; i < heads; ++i)
         {
+            if (! used[i]) continue;
             auto& h = side[i];
             h.g1 += h.by1;
             h.g2 += h.by2;
