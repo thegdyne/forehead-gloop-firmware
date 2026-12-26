@@ -86,9 +86,9 @@ private:
 class Space
 {
 public:
-    enum Type { room, chamber, hall, plate, spring, shimmer, deepSpace, delay, pingPong, tapeEcho, slipping, count };
-    static constexpr const char* names[count] = { "ROOM", "CHAMBER", "HALL", "PLATE", "SPRING", "SHIMMER", "DEEP SPACE", "DELAY", "PING PONG", "TAPE ECHO", "SLIP" };
-    static constexpr double usual[count] = { .5, .5, .5, .5, .5, .5, .5, .5, .5, .65, .5 };
+    enum Type { room, chamber, hall, plate, shimmer, deepSpace, delay, pingPong, tapeEcho, slipping, count };
+    static constexpr const char* names[count] = { "ROOM", "CHAMBER", "HALL", "PLATE", "SHIMMER", "DEEP SPACE", "DELAY", "PING PONG", "TAPE ECHO", "SLIP" };
+    static constexpr double usual[count] = { .5, .5, .5, .5, .5, .5, .5, .5, .65, .5 };
     static double delaySeconds (double x) { return .06 * std::pow (20., x); } // Delay, Ping Pong and Tape Echo
     static double slipSeconds (double x) { return .02 * std::pow (20., x); }
 
@@ -141,7 +141,7 @@ public:
     }
 
 private:
-    static constexpr float trims[count] = { 1, 1, 1, 1.8f, 1, 1, 1, 1, 1, 1, .75f }; // so that they come out about as loud as each other on a voice
+    static constexpr float trims[count] = { 1, 1, 1, 1.8f, 1, 1, 1, 1, 1, .75f }; // so that they come out about as loud as each other on a voice
 
     static int line (int t) { return t == delay || t == pingPong ? 0 : t == tapeEcho ? 1 : t == slipping ? 2 : -1; }
     void wipe (int samples) // a little at a time once it has gone quiet, or the rest at once if it is wanted again
@@ -165,7 +165,7 @@ private:
             case delay: case pingPong: echo.set ({ (float) delaySeconds (amount), .5f, type == delay ? 0.f : 1.f, .7f, .15f, false }); break;
             case tapeEcho: tape.set (delaySeconds (amount)); break;
             case slipping: slip.set ({ (float) slipSeconds (amount), .35f, 0.f, .8f, .6f, 0, 4, false }); break;
-            default: spaces.set ({ (float) std::pow (2., .5 * turn), (float) std::pow (2., turn), -1.f, .5f, .4f, type + 1, false });
+            default: spaces.set ({ (float) std::pow (2., .5 * turn), (float) std::pow (2., turn), -1.f, .5f, .4f, type < shimmer ? type + 1 : type + 2, false }); // the library's Spring is left out: too heavy for the module
         }
     }
 

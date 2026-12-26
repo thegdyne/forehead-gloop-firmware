@@ -207,6 +207,7 @@ public:
         if (now.made != made)
         {
             made = now.made;
+            for (auto& h : hearAt) h = -1;
             for (int i = 0; i < kHeads; ++i)
             {
                 head[i].pos = now.set[i].pos;
@@ -258,6 +259,7 @@ private:
         c.type = t;
         c.v = v;
         c.i = (uint8_t) i;
+        c.made = made;
         return looper.send (c);
     }
     void sendThreshold() { send (Command::threshold, useThreshold ? (float) thresholdLevel() : 0.f); }
@@ -266,6 +268,7 @@ private:
     {
         Command c;
         c.type = Command::head;
+        c.made = made;
         c.i = (uint8_t) i;
         c.set = head[i];
         c.set.pan = kept.pan[i];
