@@ -85,10 +85,13 @@ public:
             h.pitch = (int) keep (h.pitch + n, -24, 24);
         }
         if (step != pitch) look (i, step == size ? 0 : std::fabs (h.pos - was) * now.total, ms);
+        // While Position turns, what was playing carries on. When it stops, it plays from its new start, once. Nothing else ever interrupts.
+        if (step == position)
+        {
+            if (hearAt[i] < 0) send (Command::hold, 0, i);
+            hearAt[i] = ms + 200;
+        }
         tell (i);
-        // Position plays from its new start at once, and again as it goes on turning. Nothing else ever interrupts.
-        if (step != position) hearAt[i] = -1;
-        else if (hearAt[i] < 0) hearAt[i] = std::max (ms, heardAt[i] + 90);
     }
 
     void click (int i)
@@ -151,6 +154,7 @@ public:
         edge[i].trimming = k.trimming;
         hearAt[i] = -1;
         tell (i);
+        send (Command::hear, -1, i);
         sendThreshold();
     }
     void use (const Settings& s)
@@ -171,9 +175,7 @@ public:
             if (oweVolume[i]) { oweVolume[i] = false; volume (i, vol[i]); }
             if (hearAt[i] >= 0 && ms >= hearAt[i])
             {
-                hearAt[i] = -1;
-                heardAt[i] = ms;
-                send (Command::hear, 0, i);
+                if (send (Command::hear, 0, i)) hearAt[i] = -1;
             }
         }
         focus (ms, keep (ms - last, 0, 60));
@@ -559,7 +561,7 @@ private:
     HeadSet head[kHeads];
     struct { double last = -1e9, base = 0; int stopped = 0; bool trimming = false; } edge[kHeads];
     struct { int i = -1, want = -1; double span = 0, k = 0, from = 0, drift = 0, at = -1e9, fast = -1e9; } lens;
-    double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, heardAt[kHeads] = { -1e9, -1e9, -1e9, -1e9 }, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1;
+    double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1;
     float vol[kHeads] = {}, bins[W] = {};
     bool oweHead[kHeads] = {}, oweVolume[kHeads] = {}, inUse[kHeads] = {};
     bool useThreshold = false, zoomed = false, changed = false;
