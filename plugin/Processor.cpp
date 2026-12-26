@@ -30,7 +30,7 @@ Processor::Processor()
     }
     channel = parameters.getRawParameterValue ("channel");
    #if RUNR_LOG
-    logger = std::make_unique<juce::FileLogger> (juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile ("runr-log.txt"),
+    logger = std::make_unique<juce::FileLogger> (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Downloads").getChildFile ("runr-log.txt"),
                                                  "Gloop Firmware Runr play test", 0);
    #endif
     startTimer (10);

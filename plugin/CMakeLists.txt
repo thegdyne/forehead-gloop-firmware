@@ -13,7 +13,7 @@ include(FetchContent)
 FetchContent_Declare(JUCE URL https://github.com/juce-framework/JUCE/archive/620b879ef7aaba832c5a36d9040ac54ed29025c1.tar.gz)
 FetchContent_MakeAvailable(JUCE)
 
-option(RUNR_LOG "Write runr-log.txt on the Desktop, for play tests. Never in a release" OFF)
+option(RUNR_LOG "Write runr-log.txt in Downloads, for play tests. Never in a release" OFF)
 
 set(FORMATS VST3 Standalone)
 if (APPLE)

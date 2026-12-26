@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes the firmware files, checks them, builds Runr on this Mac, installs the AU and VST3, and has Apple's auval look at the AU.
 #   scripts/build-mac.sh          for playing
-#   scripts/build-mac.sh --log    for a play test: writes runr-log.txt on the Desktop. Never give that build to anyone
+#   scripts/build-mac.sh --log    for a play test: writes runr-log.txt in Downloads. Never give that build to anyone
 # Needs Xcode's command line tools and cmake. With node as well, it checks the C++ against the sketch.
 set -euo pipefail
 PATH="$PATH:/opt/local/bin:/opt/homebrew/bin:/usr/local/bin"
