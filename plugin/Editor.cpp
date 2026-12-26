@@ -89,7 +89,7 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), processor (p)
     look.setColour (juce::PopupMenu::textColourId, white);
     look.setColour (juce::PopupMenu::highlightedBackgroundColourId, amber);
     look.setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::black);
-    front = load (art::front_jpg, art::front_jpgSize).convertedToFormat (Image::RGB);
+    front = load (art::front_jpg, art::front_jpgSize); // as every other picture
     parts[0] = { load (art::module_knob_strip_png, art::module_knob_strip_pngSize), 12, {} };
     parts[1] = { load (art::module_light_strip_png, art::module_light_strip_pngSize), 2, {} };
     parts[2] = { load (art::module_pot_strip_png, art::module_pot_strip_pngSize), 60, {} };
@@ -173,7 +173,7 @@ void Editor::prepare (float wanted)
     }
     for (int i = 0; i < 2; ++i)
     {
-        glass[i].image = Image (Image::RGB, juce::roundToInt (glass[i].box.getWidth() * sharp), juce::roundToInt (glass[i].box.getHeight() * sharp), true);
+        glass[i].image = Image (Image::ARGB, juce::roundToInt (glass[i].box.getWidth() * sharp), juce::roundToInt (glass[i].box.getHeight() * sharp), true);
         drawScreen (i, 0, runr::kDown);
     }
 }
@@ -191,6 +191,7 @@ const Image& Editor::picture (const Control& c)
     return small;
 }
 
+// ARGB, because a Mac makes every image that way, whatever it is asked for.
 // The firmware's dots, as squares with true edges at any size. Only the rows asked for.
 void Editor::drawScreen (int which, int from, int to)
 {
@@ -223,7 +224,7 @@ void Editor::drawScreen (int which, int from, int to)
         for (int x = 0; x < w; ++x, o += out.pixelStride)
         {
             const float v = (1 - second) * line[(size_t) x] + (second > 0 ? second * other[(size_t) x] : 0.f);
-            reinterpret_cast<juce::PixelRGB*> (o)->setARGB (255, (juce::uint8) (244 * v), (juce::uint8) (250 * v), (juce::uint8) (255 * v));
+            reinterpret_cast<juce::PixelARGB*> (o)->setARGB (255, (juce::uint8) (244 * v), (juce::uint8) (250 * v), (juce::uint8) (255 * v));
         }
     }
 }
@@ -366,7 +367,14 @@ void Editor::hover (bool on)
 void Editor::filesDropped (const juce::StringArray& files, int, int)
 {
     hover (false);
-    say (processor.drop (juce::File (files[0])));
+    putIn (juce::File (files[0]));
+}
+
+void Editor::putIn (const juce::File& f)
+{
+    const auto wrong = processor.drop (f);
+    processor.log ("dropped " + f.getFileName() + (wrong.isEmpty() ? "" : ": " + wrong));
+    say (wrong.isEmpty() ? f.getFileName() + " is in" : wrong);
 }
 
 void Editor::choose()
@@ -378,7 +386,7 @@ void Editor::choose()
         if (! safe) return;
         safe->chooser = std::make_unique<juce::FileChooser> ("Open a firmware", juce::File(), "*.runr");
         safe->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe] (const juce::FileChooser& c) {
-            if (safe && c.getResult().existsAsFile()) safe->say (safe->processor.drop (c.getResult()));
+            if (safe && c.getResult().existsAsFile()) safe->putIn (c.getResult());
         });
     });
     menu.addItem ("Back to the one it came with", ! processor.isBuiltIn(), false, [safe] { if (safe) safe->processor.takeOut(); });

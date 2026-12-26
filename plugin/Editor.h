@@ -15,7 +15,7 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
-    bool isInterestedInFileDrag (const juce::StringArray& files) override { return files.size() == 1 && files[0].endsWithIgnoreCase (".runr"); }
+    bool isInterestedInFileDrag (const juce::StringArray& files) override { return files.size() == 1; } // anything, so it can say what is wrong with it
     void fileDragEnter (const juce::StringArray&, int, int) override { hover (true); }
     void fileDragExit (const juce::StringArray&) override { hover (false); }
     void filesDropped (const juce::StringArray&, int, int) override;
@@ -44,6 +44,7 @@ private:
     void drawScreen (int which, int from, int to); // rows of dots
     void hover (bool);
     void choose();
+    void putIn (const juce::File&);
     void say (const juce::String&);
     juce::Rectangle<int> area (juce::Rectangle<float>) const; // in the window, of something on the panel
     juce::Font font (float size, float spacing = 0) const;

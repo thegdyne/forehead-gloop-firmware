@@ -144,6 +144,16 @@ int main (int argc, char** argv)
         juce::FileOutputStream out (file);
         juce::PNGImageFormat().writeImageToStream (window->createComponentSnapshot (window->getLocalBounds(), true, 2), out);
     }
+    {
+        // The big screen, as the window shows it, against what the firmware drew
+        static_cast<Editor&> (*window).timerCallback();
+        const auto seen = window->createComponentSnapshot (window->getLocalBounds(), true, 1);
+        int off = 0;
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 128; ++x)
+                off += (seen.getPixelAt (512 + x * 5 + 2, 36 + y * 5 + 2).getBrightness() > .5f) != (plugin->screen[(size_t) (y * 128 + x)] != 0);
+        say (off == 0, "the window shows the firmware's screen, dot for dot");
+    }
     window.reset();
     say (true, "the window opens and closes");
 
