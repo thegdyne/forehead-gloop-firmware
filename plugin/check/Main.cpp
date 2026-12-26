@@ -103,16 +103,23 @@ int main (int argc, char** argv)
 
     const auto jack = [&] (int n, int kind) { plugin->jacks[n]->setValueNotifyingHost ((float) kind / (float) (runr::Signals::count - 1)); };
     press (cc::setup);
-    clicks (cc::press + 1, 5); // POS to TRIG
-    play (4, false);
-    say (! see().playing, "a head on TRIG plays to its end and waits");
+    spin (cc::knob, 14, 1); // jack 1 to jack 2, which works head 2
+    spin (cc::knob + 1, 14, 7); // POS to TRIG
+    play (2, false);
+    say (see().playing, "with looping on, a head on TRIG loops");
+    press (cc::record);
+    play (.5, false);
+    say (! see().playing, "Record turns looping off, and it waits");
     jack (1, 7);
     play (1.1, false);
     say (see().playing, "a trigger plays it");
     jack (1, 0);
-    clicks (cc::press + 1, 5); // round to POS
+    play (4, false);
+    say (! see().playing, "once, and then it waits again");
+    press (cc::record);
+    spin (cc::knob + 1, -14, 7); // back to POS
     play (.6, false);
-    say (see().playing, "taken off TRIG, it loops again");
+    say (see().playing, "Record turns looping on again");
 
     clicks (cc::setup, 2); // Colour
     for (int k = 0; k < 4; ++k) send (cc::pot + k, k == 1 ? 64 : 0);
