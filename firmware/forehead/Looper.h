@@ -44,7 +44,7 @@ struct Command
 
 struct State // what the screen and the controls can see
 {
-    bool rec = false, waiting = false, single = false; // single: looping is off
+    bool rec = false, waiting = false, single = false; // single: looping is off, and a trigger plays its head once
     int made = 0;
     double total = 0, left = 0; // samples, seconds
     float level = 0, jack[kHeads] = {};
@@ -407,27 +407,19 @@ private:
     }
     static double first (const Head& h) { return h.back ? h.end - 1 : h.start; }
     static bool reaches (const JackSet& d, int i) { return d.head == i || d.head == kHeads; }
-    bool triggered (int i) const // a jack plays it, once for each trigger. The others loop
-    {
-        for (const auto& d : does)
-            if (d.to == Target::trigger && reaches (d, i)) return true;
-        return false;
-    }
-    // Record, once there is a loop, switches the looping heads off and on. Going off, the sound stops there and then. Coming
-    // back, each piece starts from its beginning.
+    // Record, once there is a loop, switches looping off and on, for every head. On, they all loop, and a trigger starts its head
+    // again from the beginning of its piece. Off, the sound stops there and then, and a trigger plays its head once.
     void loopOrNot()
     {
         single = ! single;
-        for (int i = 0; i < kHeads; ++i)
+        for (auto& h : heads)
         {
-            auto& h = heads[i];
-            if (triggered (i)) continue;
             h.held = h.ask = false;
             h.cut = single;
             start (h);
         }
     }
-    void start (Head& h) { if (! single && ! triggered ((int) (&h - heads))) h.ask = true; }
+    void start (Head& h) { if (! single) h.ask = true; }
 
     // A change of direction is a quick slow-down and back up the other way, as tape would, so nothing clicks. Then the triggers.
     void gates()
@@ -449,7 +441,7 @@ private:
             h.back = h.set.back != other[i];
             const double to = h.back ? -1 : 1;
             h.way = to > h.way ? std::min (to, h.way + by) : std::max (to, h.way - by);
-            const bool once = single || triggered (i), playing = len && h.on;
+            const bool once = single, playing = len && h.on;
             if (h.once && ! once && playing && ! h.active) h.ask = true;
             if (once && ! h.once && ! h.held)
             {

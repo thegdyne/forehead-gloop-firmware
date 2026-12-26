@@ -337,9 +337,7 @@ public:
         }
         const double held = clearSince < 0 ? 0 : std::min (1., (ms - clearSince) / 1000);
         const char* message = held > .15 ? (page ? "RESET" : "CLEAR") : ms - flashAt < 1200 && *flash ? flash : ! std::strcmp (now.note, mute) ? "" : now.note;
-        const bool showing = ! *message && ! now.rec && now.total > 0;
-        const bool someWait = showing && waiters (ms) && ms - hand > 1500;
-        if (page == playing) drawPlaying (message, someWait, now.single && ms - hand > 1200, from, span);
+        if (page == playing) drawPlaying (message, now.single && ms - hand > 1200, from, span);
         else drawSetup (message);
         if (held > .15) box (40, 1, 88 * held, 5);
         return dots;
@@ -390,20 +388,6 @@ private:
         job[i] = kept.to[i];
         goes[i] = kept.aim[i];
         tellJack (i);
-    }
-    // Heads that are turned up, with nothing to play until a trigger comes.
-    bool waiters (double ms)
-    {
-        bool any = false;
-        for (int i = 0; i < kHeads; ++i)
-        {
-            const bool w = ! now.single && worked (i, Target::trigger, Target::trigger, false) && vol[i] > .01f && ! now.heads[i].playing;
-            if (! w) since[i] = 0;
-            else if (since[i] <= 0) since[i] = ms;
-            waits[i] = w && ms - since[i] > 1000;
-            any = any || waits[i];
-        }
-        return any;
     }
     int steps (int i, double by)
     {
@@ -574,7 +558,7 @@ private:
     }
     int meter (double v) const { return (int) keep (nearest ((20 * std::log10 (std::max (v, 1e-5)) + 60) / 60 * 127), 0, 127); }
 
-    void drawPlaying (const char* message, bool someWait, bool single, double from, double span)
+    void drawPlaying (const char* message, bool single, double from, double span)
     {
         char t[24];
         const double seconds = now.total / rate;
@@ -595,17 +579,10 @@ private:
         else
         {
             static const char* const names[] = { "POSITION", "SIZE", "PITCH", "DIRECTION" };
-            if (someWait)
-            {
-                int n = std::snprintf (t, sizeof (t), "WAIT");
-                for (int i = 0; i < kHeads; ++i)
-                    if (waits[i]) n += std::snprintf (t + n, sizeof (t) - (size_t) n, " %d", i + 1);
-            }
-            else std::snprintf (t, sizeof (t), "%s %d", names[step], touched + 1);
+            std::snprintf (t, sizeof (t), "%s %d", names[step], touched + 1);
             text (t, 1, 0);
             const auto& h = head[touched];
-            if (someWait) std::snprintf (t, sizeof (t), "FOR TRIG");
-            else if (step == direction) std::snprintf (t, sizeof (t), h.back ? "BACKWARD" : "FORWARD");
+            if (step == direction) std::snprintf (t, sizeof (t), h.back ? "BACKWARD" : "FORWARD");
             else if (step == pitch) std::snprintf (t, sizeof (t), h.pitch > 0 ? "+%d" : "%d", h.pitch);
             else time ((step == position ? h.pos : h.z) * seconds, t, sizeof (t));
             right (t, 0);
@@ -747,7 +724,7 @@ private:
             middle (jobNames[(int) kept.to[j]], 1, y);
             std::snprintf (t, sizeof (t), all (j) ? "ALL" : "%d", kept.aim[j] + 1);
             middle (t, 2, y);
-            std::snprintf (t, sizeof (t), kept.to[j] == Target::volts ? "1V" : kept.to[j] == Target::direction ? "GATE" : kept.to[j] == Target::trigger ? "ONCE" : much > 0 ? "+%d" : "%d", much);
+            std::snprintf (t, sizeof (t), kept.to[j] == Target::volts ? "1V" : kept.to[j] == Target::direction ? "GATE" : kept.to[j] == Target::trigger ? "START" : much > 0 ? "+%d" : "%d", much);
             middle (t, 3, y);
             if (j == lit) flip (0, y - 1, W, 9);
         }
@@ -841,9 +818,9 @@ private:
     Effect effect[2] = {};
     struct { double last = -1e9, base = 0; int stopped = 0; bool trimming = false; } edge[kHeads];
     struct { int i = -1, want = -1; double span = 0, k = 0, from = 0, drift = 0, at = -1e9, fast = -1e9; } lens;
-    double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, useAt[kHeads] = { -1, -1, -1, -1 }, since[kHeads] = {}, hand = -1e9, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1, began = -1;
+    double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, useAt[kHeads] = { -1, -1, -1, -1 }, hand = -1e9, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1, began = -1;
     float vol[kHeads] = {}, bins[W] = {};
-    bool oweHead[kHeads] = {}, oweVolume[kHeads] = {}, oweEffect[2] = {}, waits[kHeads] = {}, inUse[kHeads] = {};
+    bool oweHead[kHeads] = {}, oweVolume[kHeads] = {}, oweEffect[2] = {}, inUse[kHeads] = {};
     bool useThreshold = false, zoomed = false;
     int rate = 48000, decibels = -36, step = 0, page = 0, touched = 0, made = 0;
     char flash[32] = "";
