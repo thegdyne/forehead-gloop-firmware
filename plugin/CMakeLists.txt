@@ -26,12 +26,13 @@ juce_add_plugin(Runr
     PLUGIN_CODE Runr
     FORMATS ${FORMATS}
     NEEDS_MIDI_INPUT TRUE
+    NEEDS_CURL TRUE # only Linux uses it
     AU_MAIN_TYPE kAudioUnitType_MusicEffect # an effect that hears MIDI. In Logic: AU MIDI-controlled Effects
     VST3_CATEGORIES Fx Delay
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "To record with"
     COPY_PLUGIN_AFTER_BUILD TRUE)
-juce_add_console_app(PluginCheck PRODUCT_NAME PluginCheck)
+juce_add_console_app(PluginCheck PRODUCT_NAME PluginCheck NEEDS_CURL TRUE)
 target_sources(PluginCheck PRIVATE check/Main.cpp)
 
 set(ART front.json front.jpg module_knob_strip.png module_pot_strip.png module_light_strip.png module_push_red_strip.png
@@ -43,7 +44,7 @@ set_target_properties(Art PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 foreach (target Runr PluginCheck)
     target_sources(${target} PRIVATE Processor.cpp Editor.cpp ../runr/File.cpp)
     target_include_directories(${target} PRIVATE ../firmware/forehead) # the firmware it starts with
-    target_compile_definitions(${target} PRIVATE RUNR_BUILT_IN=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+    target_compile_definitions(${target} PRIVATE RUNR_BUILT_IN=1 JUCE_WEB_BROWSER=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
     target_link_libraries(${target} PRIVATE Art juce::juce_audio_utils juce::juce_audio_processors juce::juce_recommended_config_flags)
 endforeach ()
 set_target_properties(PluginCheck PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN TRUE) # as a plugin is

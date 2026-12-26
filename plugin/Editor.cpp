@@ -276,7 +276,7 @@ void Editor::paint (juce::Graphics& g)
     g.drawText (name, nameplate.withTrimmedLeft (6).withHeight (46), juce::Justification::centredLeft, true);
     g.setColour (said.isEmpty() ? soft : amber);
     g.setFont (font (17));
-    g.drawFittedText (said.isEmpty() ? "Drop a .runr file on this window, or click here, to put another in" : said,
+    g.drawFittedText (said.isEmpty() ? "Drop a .runr or a Gloop .bin on this window, or click here, to put another in" : said,
                       nameplate.withTrimmedLeft (6).withTrimmedTop (50).withHeight (44).toNearestInt(), juce::Justification::topLeft, 2, 1);
 }
 
@@ -384,12 +384,45 @@ void Editor::choose()
     const juce::Component::SafePointer<Editor> safe (this);
     menu.addItem ("Open a firmware file...", [safe] {
         if (! safe) return;
-        safe->chooser = std::make_unique<juce::FileChooser> ("Open a firmware", juce::File(), "*.runr");
+        safe->chooser = std::make_unique<juce::FileChooser> ("Open a firmware", juce::File(), "*.runr;*.bin");
         safe->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe] (const juce::FileChooser& c) {
             if (safe && c.getResult().existsAsFile()) safe->putIn (c.getResult());
         });
     });
+    menu.addItem ("The original, from Cutlasses' GitHub...", [safe] { if (safe) safe->askCutlasses(); });
     menu.addItem ("Back to the one it came with", ! processor.isBuiltIn(), false, [safe] { if (safe) safe->processor.takeOut(); });
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (area (nameplate.withHeight (46)))));
+}
+
+// Off the message thread, so nothing waits for the internet
+void Editor::askCutlasses()
+{
+    say ("Looking at Cutlasses' GitHub...");
+    juce::Thread::launch ([safe = juce::Component::SafePointer<Editor> (this)] {
+        juce::MessageManager::callAsync ([safe, all = cutlasses::list()] { if (safe) safe->offer (all); });
+    });
+}
+
+void Editor::offer (const std::vector<cutlasses::Version>& all)
+{
+    say (all.empty() ? "Couldn't reach Cutlasses' GitHub" : "");
+    if (all.empty()) return;
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&look);
+    const juce::Component::SafePointer<Editor> safe (this);
+    for (const auto& v : all)
+        menu.addItem (shelf::nameOf (v.name.upToLastOccurrenceOf (".", false, false) + "-"), [safe, v] {
+            if (! safe) return;
+            safe->say ("Fetching " + v.name + "...");
+            juce::Thread::launch ([safe, v] {
+                juce::MessageManager::callAsync ([safe, file = cutlasses::get (v)] {
+                    if (! safe) return;
+                    if (file == juce::File()) safe->say ("Couldn't fetch it from Cutlasses' GitHub");
+                    else safe->putIn (file);
+                    file.deleteFile();
+                });
+            });
+        });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (area (nameplate.withHeight (46)))));
 }
 

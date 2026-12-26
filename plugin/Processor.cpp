@@ -19,7 +19,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout layout()
 Processor::Processor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true).withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, "GloopFirmwareRunr", layout()),
-      file (builtInFirmware())
+      kind (shelf::open ({}, trouble))
 {
     for (int i = 0; i < 4; ++i)
     {
@@ -62,13 +62,13 @@ void Processor::prepareToPlay (double rate, int)
     const int wanted = juce::roundToInt (rate);
     if (unit && wanted == unitRate) return; // keeps the loop
     unitRate = wanted;
-    fit (*file, unit ? unit->saved() : kept);
+    fit (*kind, unit ? unit->saved() : kept);
     log ("sample rate " + juce::String (wanted));
 }
 
-void Processor::fit (const runr::File& f, const juce::String& settings)
+void Processor::fit (const Kind& f, const juce::String& settings)
 {
-    file = &f;
+    kind = &f;
     kept = settings;
     if (! unitRate) return; // the sound hasn't started. prepareToPlay does it
     auto made = std::make_unique<Unit> (f, unitRate, settings);
@@ -85,7 +85,7 @@ juce::String Processor::drop (const juce::File& dropped)
     const auto* f = shelf::open (next, why);
     if (! f) return why;
     const juce::ScopedLock hold (building);
-    const bool same = juce::String (f->name) == file->name; // a newer make of the same one keeps its settings
+    const bool same = f->name == kind->name; // a newer make of the same one keeps its settings
     fit (*f, same ? unit ? unit->saved() : kept : juce::String());
     id = next;
     trouble = lostId = lostKept = {};
@@ -96,7 +96,7 @@ juce::String Processor::drop (const juce::File& dropped)
 void Processor::takeOut()
 {
     const juce::ScopedLock hold (building);
-    fit (*builtInFirmware(), {});
+    fit (*shelf::open ({}, trouble), {});
     id = trouble = lostId = lostKept = {};
     log ("firmware in: the one it came with");
 }
@@ -104,7 +104,7 @@ void Processor::takeOut()
 juce::String Processor::firmwareName()
 {
     const juce::ScopedLock hold (building);
-    return file->name;
+    return kind->name;
 }
 
 // ---- sound
@@ -239,11 +239,11 @@ void Processor::setStateInformation (const void* data, int size)
         lostId = wanted;
         lostKept = settings;
         id = {};
-        fit (*builtInFirmware(), {});
+        fit (*shelf::open ({}, trouble), {});
         return;
     }
     id = wanted;
-    if (f == file && unit) unit->firmware->load (settings.toRawUTF8()); // it is in already, so what is recorded stays
+    if (f == kind && unit) unit->firmware->load (settings.toRawUTF8()); // it is in already, so what is recorded stays
     else fit (*f, settings);
 }
 

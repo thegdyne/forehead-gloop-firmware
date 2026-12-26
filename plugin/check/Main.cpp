@@ -135,14 +135,17 @@ int main (int argc, char** argv)
     for (int i = 0; i < 4; ++i) send (cc::pot + i, i < 3 ? 64 : 0);
     play (.3, false);
 
+    const auto picture = [] (juce::Component& shown, const juce::String& name) {
+        const auto file = juce::File::getCurrentWorkingDirectory().getChildFile (name);
+        file.deleteFile();
+        juce::FileOutputStream out (file);
+        juce::PNGImageFormat().writeImageToStream (shown.createComponentSnapshot (shown.getLocalBounds(), true, 2), out);
+    };
     std::unique_ptr<juce::AudioProcessorEditor> window (plugin->createEditor());
     for (int k = 0; k < 10; ++k) { send (cc::knob + 1, 127); play (.03, false); }
     if (argc > 1)
     {
-        const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]);
-        file.deleteFile();
-        juce::FileOutputStream out (file);
-        juce::PNGImageFormat().writeImageToStream (window->createComponentSnapshot (window->getLocalBounds(), true, 2), out);
+        picture (*window, argv[1]);
     }
     {
         // The big screen, as the window shows it, against what the firmware drew
@@ -193,18 +196,35 @@ int main (int argc, char** argv)
         say (h.a > .02f && h.a < 1.f, ("records and plays at " + juce::String (rate)).toRawUTF8());
     }
 
+    {
+        const auto versions = cutlasses::list (R"({"tree":[{"path":"firmware/Gloop_1_4_0.bin"},{"path":"firmware/Other/Gloop_1_4_1_beta.bin"},{"path":"firmware/Other/Gloop_seed_prototype_1_3_0.bin"},{"path":"README.md"}]})");
+        say (versions.size() == 2 && versions[0].path == "firmware/Other/Gloop_1_4_1_beta.bin" && shelf::nameOf ("Gloop_1_4_0-") == "GLOOP 1.4.0", "it can read Cutlasses' list of versions");
+        if (juce::SystemStats::getEnvironmentVariable ("RUNR_ONLINE", {}).isNotEmpty())
+        {
+            const auto fetched = cutlasses::get ({ "Gloop_1_4_0.bin", "firmware/Gloop_1_4_0.bin" });
+            say (fetched.getSize() == 117644, "online: 1.4.0 comes from Cutlasses' GitHub");
+            fetched.deleteFile();
+        }
+    }
+
     // the same firmware from a file, and another one
+    plugin->setPlayConfigDetails (2, 2, 48000, block);
+    plugin->prepareToPlay (48000, block);
     for (int i = 2; i < argc; ++i)
     {
         const auto dropped = juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]);
         const auto why = plugin->drop (dropped);
         say (why.isEmpty() && ! plugin->isBuiltIn(), ("opens " + dropped.getFileName() + " " + why).toRawUTF8());
         for (int k = 0; k < 4; ++k) send (cc::pot + k, 64);
+        if (dropped.hasFileExtension ("bin")) play (8, false); // an original starts slowly, with its name on the screen
         press (cc::record);
         play (2, true);
         press (cc::record);
         h = play (2, false);
         say (h.a > .02f && h.a < 1.5f, ("plays " + plugin->firmwareName()).toRawUTF8());
+        window.reset (plugin->createEditor());
+        picture (*window, juce::String (argv[1]) + "-" + plugin->firmwareName().replaceCharacter (' ', '-') + ".png");
+        window.reset();
         plugin->getStateInformation (saved);
         auto other = std::make_unique<Processor>();
         other->setStateInformation (saved.getData(), (int) saved.getSize());

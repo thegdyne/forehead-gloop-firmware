@@ -62,11 +62,11 @@ private:
 
     void timerCallback() override { tick (clock()); }
     void obey (int number, int value, double ms);
-    void fit (const runr::File&, const juce::String& kept); // a new unit, in place of the one that is running
+    void fit (const Kind&, const juce::String& kept); // a new unit, in place of the one that is running
 
     juce::CriticalSection building;
     std::unique_ptr<Unit> unit;
-    const runr::File* file;
+    const Kind* kind;
     juce::String id, kept;          // which firmware, and its settings
     juce::String lostId, lostKept;  // a project's own, when its file isn't here: saved again as they were
     int unitRate = 0;

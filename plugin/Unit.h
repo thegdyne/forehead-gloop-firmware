@@ -1,30 +1,40 @@
-// One firmware, running: its file, its memory, and a hand on each knob.
+// One firmware, running: its file, its memory, and a hand on each knob. And the shelf that files are kept on.
 #pragma once
 #include "../runr/File.h"
 #include "../runr/Knob.h"
+#include "../runr/board/Board.h"
 #include <juce_core/juce_core.h>
+#include <functional>
+#include <map>
 #include <vector>
 
 const runr::File* builtInFirmware();
 
+struct Kind // of firmware
+{
+    juce::String name;
+    std::function<runr::Firmware*()> make;
+    std::function<void (runr::Firmware*)> end;
+};
+
 struct Unit
 {
-    Unit (const runr::File& f, int newRate, const juce::String& kept) : file (f), firmware (f.make()), rate (newRate)
+    Unit (const Kind& k, int newRate, const juce::String& kept) : kind (k), firmware (k.make()), rate (newRate)
     {
         firmware->load (kept.toRawUTF8());
         memory.resize (firmware->floatsNeeded (rate));
         firmware->begin (rate, memory.data(), (uint32_t) juce::Random::getSystemRandom().nextInt (0x7fffffff) + 1);
     }
-    ~Unit() { file.end (firmware); }
+    ~Unit() { kind.end (firmware); }
 
     juce::String saved() const
     {
-        char text[2048] = {};
-        firmware->save (text, sizeof (text));
+        juce::HeapBlock<char> text (1 << 16, true);
+        firmware->save (text, 1 << 16);
         return juce::String::fromUTF8 (text);
     }
 
-    const runr::File& file;
+    const Kind& kind;
     runr::Firmware* const firmware;
     const int rate;
     std::vector<float> memory;
@@ -47,7 +57,13 @@ inline juce::File folder()
    #endif
     return base.getChildFile ("Rumination Lab/Gloop Firmware Runr/Firmware");
 }
-inline juce::File at (const juce::String& id) { return folder().getChildFile (juce::File::createLegalFileName (id) + ".runr"); }
+// A .runr is made for this computer. A .bin is what is flashed to a Gloop, and runs on an imitation of one.
+inline juce::File at (const juce::String& id)
+{
+    const auto place = folder().getChildFile (juce::File::createLegalFileName (id));
+    const auto bin = place.getSiblingFile (place.getFileName() + ".bin");
+    return bin.existsAsFile() ? bin : place.getSiblingFile (place.getFileName() + ".runr");
+}
 
 inline juce::String keep (const juce::File& dropped) // its id, or nothing
 {
@@ -56,21 +72,48 @@ inline juce::String keep (const juce::File& dropped) // its id, or nothing
     juce::uint64 mark = 14695981039346656037ull;
     for (const auto byte : data) mark = (mark ^ (juce::uint8) byte) * 1099511628211ull;
     const auto id = dropped.getFileNameWithoutExtension() + "-" + juce::String::toHexString ((juce::int64) mark);
-    const auto to = at (id);
+    const auto to = folder().getChildFile (juce::File::createLegalFileName (id) + (dropped.hasFileExtension ("bin") ? ".bin" : ".runr"));
     if (to.existsAsFile() || (folder().createDirectory().wasOk() && to.replaceWithData (data.getData(), data.getSize()))) return id;
     return {};
 }
 
-inline const runr::File* open (const juce::String& id, juce::String& why)
+inline Kind kindOf (const runr::File& f) { return { f.name, f.make, f.end }; }
+
+inline juce::String nameOf (const juce::String& id) // Gloop_1_3_0-3f2a... is GLOOP 1.3.0
 {
-    if (id.isEmpty()) return builtInFirmware();
-    if (! at (id).existsAsFile())
+    const auto file = id.upToLastOccurrenceOf ("-", false, false);
+    juce::String name;
+    for (int i = 0; i < file.length(); ++i)
+        name << (file[i] != '_' ? file.substring (i, i + 1) : i && juce::CharacterFunctions::isDigit (file[i - 1]) && juce::CharacterFunctions::isDigit (file[i + 1]) ? "." : " ");
+    return name.toUpperCase();
+}
+
+// Every kind that has been opened stays, so one can be told from another by where it is. Null and why, if it can't be
+inline const Kind* open (const juce::String& id, juce::String& why)
+{
+    static juce::CriticalSection busy;
+    static std::map<juce::String, Kind> known;
+    const juce::ScopedLock one (busy);
+    if (const auto found = known.find (id); found != known.end()) return &found->second;
+    if (id.isEmpty()) return &(known[id] = kindOf (*builtInFirmware()));
+    const auto from = at (id);
+    if (! from.existsAsFile())
     {
-        why = "This project's firmware isn't on this computer: " + id;
+        why = "This project's firmware isn't on this computer: " + nameOf (id);
         return nullptr;
     }
+    if (from.hasFileExtension ("bin"))
+    {
+        auto data = std::make_shared<juce::MemoryBlock>();
+        if (! from.loadFileAsData (*data) || ! board::Board::looksRight ((const uint8_t*) data->getData(), data->getSize()))
+        {
+            why = "That .bin isn't for a Gloop";
+            return nullptr;
+        }
+        return &(known[id] = { nameOf (id), [data] { return (runr::Firmware*) new board::Board ((const uint8_t*) data->getData(), data->getSize()); }, [] (runr::Firmware* f) { delete f; } });
+    }
     auto library = std::make_unique<juce::DynamicLibrary>();
-    if (! library->open (at (id).getFullPathName()))
+    if (! library->open (from.getFullPathName()))
     {
         why = "That isn't a firmware this computer can run";
         return nullptr;
@@ -78,7 +121,7 @@ inline const runr::File* open (const juce::String& id, juce::String& why)
     const auto get = (runr::Open) library->getFunction (runr::kOpen);
     library.release();
     const auto* file = get ? get() : nullptr;
-    if (file && file->fit == runr::kFit) return file;
+    if (file && file->fit == runr::kFit) return &(known[id] = kindOf (*file));
     why = file ? "That firmware was made for another version of Runr" : "That isn't a firmware";
     return nullptr;
 }

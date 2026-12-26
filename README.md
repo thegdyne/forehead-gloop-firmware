@@ -2,10 +2,18 @@
 
 A way to make your own firmware for the Gloop, the Eurorack looper by Cutlasses, and one made with it.
 
-- **Runr** is a Gloop in your DAW: the knobs, lights, screen and sound, and nothing about what they do. Drop a firmware file on it and it runs.
+- **Runr** is a Gloop in your DAW: the knobs, lights, screen and sound, and nothing about what they do. Drop a firmware file on it and it runs, the original included.
 - **ForeHead** is the firmware it comes with: one recording, four heads, everything on one screen.
 
 **In development. Nothing here has run on a real Gloop yet, so there is nothing to install on one.** Unofficial: not made or supported by Cutlasses.
+
+## Run the original
+
+Click the firmware's name in Runr's window and choose **The original, from Cutlasses' GitHub**. It lists the versions they publish, fetches the one you
+pick and runs it. Or drop a `.bin` you have already on the window. It takes a few seconds to start, as it does on the module.
+
+Runr imitates the Gloop's processor and board (`runr/board`) and runs the very file you would flash. None of Cutlasses' files are in this repo. Their
+hardware test, `GloopTest.bin`, runs too, and is what the pots, jacks and buttons were checked against. Not imitated: the expansion socket.
 
 ## Make a firmware
 
@@ -28,6 +36,7 @@ ForeHead was sketched in the browser first, where a change takes minutes. That w
 | | |
 |---|---|
 | `runr/` | What a firmware is, letters and shapes for the screen, and the feel of a real knob |
+| `runr/board/` | An imitation of the Gloop, to run a `.bin` |
 | `firmware/example/` | The smallest one. Copy it |
 | `firmware/forehead/` | ForeHead in C++. No libraries, and it asks for no memory while it runs |
 | `firmware/forehead/sketch/index.html` | ForeHead to play with. Download it and open it in a browser |

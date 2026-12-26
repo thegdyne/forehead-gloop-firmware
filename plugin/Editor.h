@@ -1,5 +1,6 @@
 // The window: the panel as it was rendered, once, and over it only what moves. Each thing is drawn again when it changes, and at no other time.
 #pragma once
+#include "Cutlasses.h"
 #include "Processor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -45,6 +46,8 @@ private:
     void hover (bool);
     void choose();
     void putIn (const juce::File&);
+    void askCutlasses();
+    void offer (const std::vector<cutlasses::Version>&);
     void say (const juce::String&);
     juce::Rectangle<int> area (juce::Rectangle<float>) const; // in the window, of something on the panel
     juce::Font font (float size, float spacing = 0) const;
