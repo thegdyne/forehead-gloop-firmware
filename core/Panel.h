@@ -141,6 +141,27 @@ public:
     void clear (bool down, double ms) { clearSince = ! down ? -1 : clearSince < 0 ? ms : clearSince; }
     void setup() { page = (page + 1) % 3; }
 
+    // What one knob has set, to put back when a press nudged it.
+    struct Knobful { HeadSet head; double pan, amount; int decibels, stopped; bool trimming; };
+    Knobful copy (int i) const { return { head[i], kept.pan[i], kept.amount[i], decibels, edge[i].stopped, edge[i].trimming }; }
+    void restore (int i, const Knobful& k)
+    {
+        head[i] = k.head;
+        kept.pan[i] = k.pan;
+        kept.amount[i] = k.amount;
+        decibels = k.decibels;
+        edge[i].stopped = k.stopped;
+        edge[i].trimming = k.trimming;
+        hearAt[i] = -1;
+        tell (i);
+        sendThreshold();
+    }
+    void use (const Settings& s)
+    {
+        kept = s;
+        for (int i = 0; i < kHeads; ++i) tell (i);
+    }
+
     // Which jacks have something in them. Only the zoom needs to know.
     void patched (int i, bool yes) { inUse[i] = yes; }
 
@@ -212,6 +233,10 @@ public:
     const Settings& settings() const { return kept; }
     bool settingsChanged() { const bool c = changed; changed = false; return c; } // save them when this is true and the page is closed
     bool inSetup() const { return page != playing; }
+    const State& state() const { return now; }
+    const HeadSet& headSet (int i) const { return head[i]; }
+    int stepNow() const { return step; }  // 0 position, 1 size, 2 pitch
+    int pageNow() const { return page; }  // 0 playing, 1 jacks, 2 outputs
 
 private:
     enum { playing, jacks, outputs };

@@ -19,8 +19,8 @@ The looper, the controls and the screen are written once in C++, in `core`, and 
 | `sketch/index.html` | The looper to play with. Download it and open it in a browser |
 | `core/` | The same looper in C++: no libraries, and it asks for no memory while it runs |
 | `tests/match/` | Plays both the same way and compares every sample and every dot |
-| plugin | Next |
-| module | After that |
+| `plugin/` | A DAW plugin round `core`: AU, VST3 and an app of its own. The module's panel, and its screen again, bigger |
+| module | Next |
 
 ## The looper
 
@@ -32,6 +32,30 @@ One recording, four heads, everything on one screen. Each column of the panel is
 - Turning slowly on a short piece zooms the waveform in on it. It opens out again by itself.
 
 It plays the loop and nothing else: no live sound passes through.
+
+## Build the plugin
+
+On a Mac, with Xcode's command line tools and cmake:
+
+```bash
+scripts/build-mac.sh
+```
+
+It checks everything, installs the AU and VST3, and runs auval. **In Logic,** make a software instrument track, choose AU MIDI-controlled
+Effects, Rumination Lab, ForeHead Gloop, and pick what to record in the plugin window's Side Chain menu. That way it hears a controller as well.
+
+Elsewhere: `cmake -S plugin -B build && cmake --build build`. Not tried yet on Linux or Windows.
+
+A DAW has no control voltages, so each jack has a test signal to stand in for one. To play it from a controller:
+
+| | |
+|---|---|
+| Silver knobs | CC 21 to 24, relative: 1 is a step clockwise, 127 a step back |
+| Pressing them | CC 111 to 114 |
+| White pots | CC 51 to 54 |
+| Record, and the Rec jack | CC 81 |
+| Clear | CC 82, held for a second |
+| Jacks, Outs | CC 83 |
 
 ## Check the C++ against the sketch
 

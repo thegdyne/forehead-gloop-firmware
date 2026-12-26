@@ -1,0 +1,134 @@
+// Plays the whole plugin as a DAW and a controller would, faster than real time, and says what is wrong.
+#include "../Editor.h"
+#include <iostream>
+
+int main (int argc, char** argv)
+{
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto plugin = std::make_unique<Processor>();
+    constexpr int block = 480;
+    double ms = 1e9; // a clock of its own
+    int wrong = 0, sample = 0;
+    juce::AudioBuffer<float> sound (2, block);
+    juce::MidiBuffer midi;
+    const auto say = [&] (bool ok, const char* what) { std::cout << (ok ? "PASS  " : "FAIL  ") << what << std::endl; wrong += ! ok; };
+    const auto send = [&] (int number, int value) { midi.addEvent (juce::MidiMessage::controllerEvent (10, number, value), 0); };
+    struct Heard { float a = 0, b = 0; };
+    const auto play = [&] (double seconds, bool tone) {
+        Heard h;
+        for (int k = 0; k < juce::roundToInt (seconds * 100); ++k)
+        {
+            for (int i = 0; i < block; ++i, ++sample)
+            {
+                const double t = sample / 48000., word = std::pow (std::max (0., std::sin (t * 9)), 2);
+                const float v = tone ? (float) (.2 * word * std::sin (t * 2 * M_PI * 150)) : 0.f;
+                sound.setSample (0, i, v);
+                sound.setSample (1, i, v);
+            }
+            plugin->processBlock (sound, midi);
+            midi.clear();
+            plugin->tick (ms += 10);
+            h.a = std::max (h.a, sound.getMagnitude (0, 0, block));
+            h.b = std::max (h.b, sound.getMagnitude (1, 0, block));
+        }
+        return h;
+    };
+    const auto press = [&] (int number) { send (number, 127); play (.05, false); send (number, 0); play (.3, false); };
+    forehead::HeadSet two;
+    int step = 0;
+    const auto look = [&] { plugin->with ([&] (auto& p) { two = p.headSet (1); step = p.stepNow(); }); };
+
+    plugin->setPlayConfigDetails (2, 2, 48000, block);
+    plugin->prepareToPlay (48000, block);
+    auto h = play (1, true);
+    say (h.a == 0 && h.b == 0, "empty: nothing passes through");
+    send (cc::record, 127);
+    h = play (6, true);
+    say (h.a == 0, "recording: nothing passes through");
+    send (cc::record, 0);
+    press (cc::record);
+    h = play (2, false);
+    say (h.a > .05f && h.b > .05f, "the loop plays");
+    for (int i = 0; i < 4; ++i) send (cc::volume + i, i == 1 ? 64 : 0);
+    play (.3, false);
+    h = play (3, false);
+    say (h.a > .05f && h.b < 1e-4f, "head 2 alone comes out of A only");
+    for (int i = 0; i < 4; ++i) send (cc::volume + i, i < 3 ? 64 : 0);
+    play (.1, false);
+
+    const auto channel = [&] (int n) { plugin->parameters.getParameter ("channel")->setValueNotifyingHost ((float) n / 16.f); };
+    channel (3); // the controller is on 10
+    look();
+    const auto deaf = two;
+    for (int k = 0; k < 20; ++k) { send (cc::knob + 1, 9); play (.02, false); }
+    look();
+    say (juce::exactlyEqual (two.pos, deaf.pos), "it takes no notice of another MIDI channel");
+    channel (10);
+
+    look();
+    const auto before = two;
+    for (int k = 0; k < 40; ++k) { send (cc::knob + 1, 1); play (.02, false); }
+    look();
+    say (two.pos > before.pos && two.pos - before.pos < .02, "a slow turn moves Position a little");
+    const double slow = two.pos - before.pos;
+    for (int k = 0; k < 10; ++k) { send (cc::knob + 1, 122); play (.02, false); }
+    look();
+    say (two.pos < before.pos + slow - .01, "a fast turn back moves it a lot");
+    const auto still = two;
+    play (1, false);
+    send (cc::knob + 1, 2);
+    play (.03, false);
+    press (cc::press + 1);
+    look();
+    say (step == 1 && juce::exactlyEqual (two.pos, still.pos) && juce::exactlyEqual (two.z, still.z), "a press that nudges the knob changes nothing but the step");
+
+    std::unique_ptr<juce::AudioProcessorEditor> window (plugin->createEditor());
+    for (int k = 0; k < 10; ++k) { send (cc::knob + 1, 127); play (.03, false); }
+    if (argc > 1)
+    {
+        const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]);
+        file.deleteFile();
+        juce::FileOutputStream out (file);
+        juce::PNGImageFormat().writeImageToStream (window->createComponentSnapshot (window->getLocalBounds()), out);
+    }
+    window.reset();
+    say (true, "the window opens and closes");
+
+    press (cc::setup);
+    press (cc::setup);
+    press (cc::press); // head 1: both, then A only
+    juce::MemoryBlock saved;
+    plugin->getStateInformation (saved);
+    press (cc::setup);
+    auto again = std::make_unique<Processor>();
+    again->setPlayConfigDetails (2, 2, 48000, block);
+    again->setStateInformation (saved.getData(), (int) saved.getSize());
+    again->prepareToPlay (48000, block);
+    double pan = 9;
+    again->with ([&] (auto& p) { pan = p.settings().pan[0]; });
+    say (pan < -.99 && std::abs (again->volumes[3]->getValue()) < .01f && std::abs (again->volumes[0]->getValue() - .504f) < .01f, "a project keeps the outputs and the volumes");
+    again.reset();
+
+    send (cc::clear, 127);
+    play (.5, false);
+    send (cc::clear, 0);
+    h = play (1, false);
+    say (h.a > .05f, "half a second of Clear does nothing");
+    send (cc::clear, 127);
+    play (1.2, false);
+    send (cc::clear, 0);
+    h = play (1, true);
+    say (h.a == 0 && h.b == 0, "a second of Clear empties it");
+    for (double rate : { 44100., 96000., 192000. })
+    {
+        plugin->setPlayConfigDetails (2, 2, rate, block);
+        plugin->prepareToPlay (rate, block);
+        press (cc::record);
+        play (2, true);
+        press (cc::record);
+        h = play (1, false);
+        say (h.a > .02f && h.a < 1.f, ("records and plays at " + juce::String (rate)).toRawUTF8());
+    }
+    std::cout << (wrong ? "NOT RIGHT" : "ALL PASSED") << std::endl;
+    return wrong != 0;
+}
