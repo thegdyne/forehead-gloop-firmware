@@ -40,7 +40,7 @@ Not yet.
 
 ## Set it up
 
-**Use headphones with a microphone,** or it will feed back.
+**Use headphones with a microphone and the original firmware,** which passes the live sound through. ForeHead only plays what it has recorded.
 
 - **The app:** the microphone starts muted. Options, Audio/MIDI Settings, untick Mute audio input. Tick your controller there too.
 - **Logic:** make a software instrument track. In its Instrument slot choose AU MIDI-controlled Effects, Rumination Lab, Gloop Firmware RUNR. Pick

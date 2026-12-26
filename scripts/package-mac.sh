@@ -12,6 +12,12 @@ cmake -S plugin -B "$build" -DCMAKE_BUILD_TYPE=Release -DRUNR_LOG=OFF "-DCMAKE_O
 echo "Building the Mac files, for both kinds of Mac"
 cmake --build "$build" --target PluginCheck Runr_AU Runr_VST3 Runr_Standalone --parallel >"$build/build.log" 2>&1 || { tail -40 "$build/build.log"; echo "FAILED: it doesn't build"; exit 1; }
 "$(find "$build" -type f -name PluginCheck -perm -u+x | head -1)" "$build/window.png" build/firmware/*.runr
+killall -9 AudioComponentRegistrar 2>/dev/null || true
+for try in 1 2 3 4 5; do # the build leaves this version installed, so Apple's own check can look at it
+  auval -strict -v aumf Runr Rmlb >"$build/auval.log" 2>&1 && break
+  [ "$try" -lt 5 ] || { tail -40 "$build/auval.log"; echo "FAILED: auval"; exit 1; }
+  sleep 3
+done
 rm -rf "$out" "$zip"
 mkdir -p "$out" build/release
 for kind in "AU/$PRODUCT.component" "VST3/$PRODUCT.vst3" "Standalone/$PRODUCT.app"; do

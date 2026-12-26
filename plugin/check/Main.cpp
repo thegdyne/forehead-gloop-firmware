@@ -141,6 +141,7 @@ int main (int argc, char** argv)
         juce::FileOutputStream out (file);
         juce::PNGImageFormat().writeImageToStream (shown.createComponentSnapshot (shown.getLocalBounds(), true, 2), out);
     };
+    channel (0);
     std::unique_ptr<juce::AudioProcessorEditor> window (plugin->createEditor());
     for (int k = 0; k < 10; ++k) { send (cc::knob + 1, 127); play (.03, false); }
     if (argc > 1)

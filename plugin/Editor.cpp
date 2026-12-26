@@ -128,6 +128,7 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), processor (p)
     dots = processor.screen;
     for (auto& c : controls) c.frame = frameOf (c);
     name = processor.firmwareName();
+    sounding = processor.hasSound();
     setOpaque (true);
     setResizable (true, true);
     setResizeLimits (width / 2, height / 2, width * 2, height * 2);
