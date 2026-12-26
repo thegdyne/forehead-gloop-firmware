@@ -13,10 +13,10 @@ else
   esac
   gcc_home=$PWD/build/arm-gcc-$gcc_version
   if [ ! -x "$gcc_home/bin/arm-none-eabi-g++" ]; then
-    echo "Fetching Arm's compiler, once (about 300 MB)"
+    echo "Fetching Arm's compiler, once: 300 MB, a minute or so"
     rm -rf build/arm-gcc-new
     mkdir -p build/arm-gcc-new
-    curl -fL --progress-bar --retry 3 -o build/arm-gcc-new/it.tar.gz \
+    curl -fsSL --retry 3 -o build/arm-gcc-new/it.tar.gz \
       "https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v$gcc_version/xpack-arm-none-eabi-gcc-$gcc_version-$gcc_for.tar.gz"
     gcc_got=$( { shasum -a 256 build/arm-gcc-new/it.tar.gz 2>/dev/null || sha256sum build/arm-gcc-new/it.tar.gz; } | cut -d' ' -f1)
     [ "$gcc_got" = "$gcc_sum" ] || { rm -rf build/arm-gcc-new; echo "error: what came isn't the compiler that was expected. Nothing was used" >&2; exit 1; }

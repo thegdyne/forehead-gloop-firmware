@@ -17,6 +17,7 @@ struct Player
 {
     board::Board& gloop;
     uint64_t at = 0;
+    uint32_t dice = 1;
     float quiet = 1;
     bool jacks = false;      // something quick and different in each
     double loud = 0, sum = 0; // what came out
@@ -26,10 +27,11 @@ struct Player
         float in[480], a[480], b[480];
         for (int n = (int) std::lround (seconds * 100); n > 0; --n)
         {
-            for (float& x : in) // words, more or less
+            for (float& x : in) // words, more or less: a low voice, and breath, so that every filter has something to let through
             {
                 const double t = (double) at++ / kRate;
-                x = (float) (quiet * .3 * std::pow (std::max (0., std::sin (t * 9)), 2) * std::sin (t * 2 * M_PI * (150 + 100 * std::floor (std::fmod (t, 3)))));
+                dice = dice * 1664525u + 1013904223u;
+                x = (float) (quiet * std::pow (std::max (0., std::sin (t * 9)), 2) * (.25 * std::sin (t * 2 * M_PI * (150 + 100 * std::floor (std::fmod (t, 3)))) + .1 * ((dice >> 8) / 8388608. - 1)));
             }
             float moving[480 / runr::kJackEvery * runr::kColumns] = {};
             if (jacks)
