@@ -23,7 +23,7 @@ struct HeadSet // what the controls ask of a head
 
 struct Command
 {
-    enum Type : uint8_t { none, head, vol, hear, threshold, rec, clear } type = none;
+    enum Type : uint8_t { none, head, vol, hold, hear, threshold, rec, clear } type = none;
     uint8_t i = 0;
     float v = 0;
     HeadSet set;
@@ -208,8 +208,8 @@ private:
     {
         HeadSet set;
         float vol = 0, gain = 0, g = 0, l = 1, r = 1, toL = 1, toR = 1;
-        bool on = false, active = false, leaving = false, whole = true, flat = false;
-        double at = 0, was = 0, start = 0, end = 0, step = 1;
+        bool on = false, active = false, leaving = false, whole = true, flat = false, held = false;
+        double at = 0, was = 0, start = 0, end = 0, step = 1, heldStart = 0, heldEnd = 0;
         int fade = 1, fading = 0, fadeLength = 1, ask = -1;
     };
 
@@ -309,6 +309,17 @@ private:
             h.ask = -1;
             return;
         }
+        if (h.held) // its knob is turning: what was playing carries on, and goes round to the new place when it gets to its end
+        {
+            const int f = std::max (1, (int) std::floor (std::min ((double) h.fade, (h.heldEnd - h.heldStart) / (2 * h.step))));
+            if (h.active && h.at >= h.heldEnd - f * h.step)
+            {
+                h.heldStart = h.start;
+                h.heldEnd = h.end;
+                go (h, h.start, true, f);
+            }
+            return;
+        }
         if (h.ask >= 0)
         {
             const double run = std::min (size / 2, .5 * rate * h.step);
@@ -384,7 +395,7 @@ private:
         rec = waiting = false;
         for (auto& h : heads)
         {
-            h.active = h.leaving = false;
+            h.active = h.leaving = h.held = false;
             h.fading = 0;
             h.ask = -1;
         }
@@ -414,6 +425,7 @@ private:
             h.set.z = i ? z : 1;
             h.set.pitch = 0;
             h.on = true;
+            h.held = false;
             aim (i);
             h.ask = 0;
         }
@@ -473,8 +485,17 @@ private:
                 h.vol = c.v;
                 h.gain = gainOf (c.v);
                 break;
+            case Command::hold:
+                if (len && ! h.held)
+                {
+                    h.held = true;
+                    h.heldStart = h.start;
+                    h.heldEnd = h.end;
+                }
+                break;
             case Command::hear:
-                if (len && h.on) h.ask = c.v > 0;
+                h.held = false;
+                if (c.v >= 0 && len && h.on) h.ask = c.v > 0;
                 break;
             case Command::threshold:
                 if (c.v > 0 || ! waiting) threshold = c.v;
