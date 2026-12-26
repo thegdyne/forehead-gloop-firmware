@@ -8,6 +8,7 @@ int main (int argc, char** argv)
     auto plugin = std::make_unique<Processor>();
     constexpr int block = 480;
     double ms = 1e9; // a clock of its own
+    constexpr float silent = 1e-9f; // the reverbs hold a speck far below this, to stay quick
     int wrong = 0, sample = 0;
     juce::AudioBuffer<float> sound (2, block);
     juce::MidiBuffer midi;
@@ -41,10 +42,10 @@ int main (int argc, char** argv)
     plugin->setPlayConfigDetails (2, 2, 48000, block);
     plugin->prepareToPlay (48000, block);
     auto h = play (1, true);
-    say (h.a == 0 && h.b == 0, "empty: nothing passes through");
+    say (h.a < silent && h.b < silent, "empty: nothing passes through");
     send (cc::record, 127);
     h = play (6, true);
-    say (h.a == 0, "recording: nothing passes through");
+    say (h.a < silent, "recording: nothing passes through");
     send (cc::record, 0);
     press (cc::record);
     h = play (2, false);
@@ -82,6 +83,54 @@ int main (int argc, char** argv)
     look();
     say (step == 1 && juce::exactlyEqual (two.pos, still.pos) && juce::exactlyEqual (two.z, still.z), "a press that nudges the knob changes nothing but the step");
 
+    const auto clicks = [&] (int number, int times) { for (int k = 0; k < times; ++k) press (number); };
+    const auto spin = [&] (int number, int by, int times) { for (int k = 0; k < times; ++k) { send (number, by & 127); play (.03, false); } play (.3, false); };
+    forehead::State now;
+    const auto see = [&] { play (.05, false); plugin->with ([&] (auto& p) { now = p.state(); }); return now.heads[1]; };
+    clicks (cc::press + 1, 2); // Size to Direction
+    spin (cc::knob + 1, -6, 4);
+    look();
+    int down = 0;
+    for (int k = 0; k < 6; ++k) { const double was = see().at; down += see().at < was; } // but for one trip round the loop
+    say (step == 3 && two.back && down >= 5, "Direction to the left plays it backwards");
+    spin (cc::knob + 1, 6, 4);
+    press (cc::press + 1);
+
+    const auto jack = [&] (int n, int kind) { plugin->jacks[n]->setValueNotifyingHost ((float) kind / (float) (forehead::Signals::count - 1)); };
+    press (cc::setup);
+    clicks (cc::press + 1, 5); // POS to TRIG
+    play (4, false);
+    say (! see().playing, "a head on TRIG plays to its end and waits");
+    jack (1, 7);
+    play (1.1, false);
+    say (see().playing, "a trigger plays it");
+    jack (1, 0);
+    clicks (cc::press + 1, 5); // round to POS
+    play (.6, false);
+    say (see().playing, "taken off TRIG, it loops again");
+
+    clicks (cc::setup, 2); // Colour
+    for (int k = 0; k < 4; ++k) send (cc::volume + k, k == 1 ? 64 : 0);
+    play (.5, false);
+    const float dry = play (3, false).a;
+    press (cc::press + 1);
+    spin (cc::knob + 1, 14, 2); // Heat to Low Pass
+    clicks (cc::press + 1, 2);
+    spin (cc::knob + 1, 40, 5);
+    int kind = -1;
+    plugin->with ([&] (auto& p) { kind = p.effectNow (0); });
+    const float wet = play (3, false).a;
+    say (kind == forehead::Colour::lowPass && wet < dry * .9f && wet > 0, "Low Pass takes the top off");
+    send (cc::clear, 127);
+    play (1.2, false);
+    send (cc::clear, 0);
+    play (.3, false);
+    h = play (3, false);
+    say (std::abs (h.a - dry) < .15f * dry, "Clear on the Colour page takes the effect off and keeps the loop");
+    clicks (cc::setup, 2);
+    for (int i = 0; i < 4; ++i) send (cc::volume + i, i < 3 ? 64 : 0);
+    play (.3, false);
+
     std::unique_ptr<juce::AudioProcessorEditor> window (plugin->createEditor());
     for (int k = 0; k < 10; ++k) { send (cc::knob + 1, 127); play (.03, false); }
     if (argc > 1)
@@ -99,7 +148,7 @@ int main (int argc, char** argv)
     press (cc::press); // head 1: both, then A only
     juce::MemoryBlock saved;
     plugin->getStateInformation (saved);
-    press (cc::setup);
+    clicks (cc::setup, 3);
     auto again = std::make_unique<Processor>();
     again->setPlayConfigDetails (2, 2, 48000, block);
     again->setStateInformation (saved.getData(), (int) saved.getSize());
@@ -118,7 +167,7 @@ int main (int argc, char** argv)
     play (1.2, false);
     send (cc::clear, 0);
     h = play (1, true);
-    say (h.a == 0 && h.b == 0, "a second of Clear empties it");
+    say (h.a < silent && h.b < silent, "a second of Clear empties it");
     for (double rate : { 44100., 96000., 192000. })
     {
         plugin->setPlayConfigDetails (2, 2, rate, block);

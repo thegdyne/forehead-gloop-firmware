@@ -12,6 +12,12 @@ class Filter
 public:
     enum Kind { low, high, band };
     static constexpr int heads = 4;
+    // Where a filter sits when it is closed this far, in hertz. Only the band has two edges.
+    static void sits (Kind k, double x, double& edge, double& top)
+    {
+        edge = k == Kind::low ? 18000 * std::pow (150. / 18000, x) : 20 * std::pow (k == high ? 2500. / 20 : 900. / 20, x);
+        top = k == band ? 18000 * std::pow (1500. / 18000, x) : 0;
+    }
 
     void prepare (double newRate, Kind k)
     {
@@ -75,14 +81,10 @@ private:
     float bend (double hz) const { return (float) std::tan (M_PI * std::min (hz, .42 * rate) / rate); }
     void tune (Side& h) const
     {
-        const double x = h.closed;
-        if (kind == low) h.to1 = bend (18000 * std::pow (150. / 18000, x));
-        else if (kind == high) h.to1 = bend (20 * std::pow (2500. / 20, x));
-        else
-        {
-            h.to1 = bend (20 * std::pow (900. / 20, x));
-            h.to2 = bend (18000 * std::pow (1500. / 18000, x));
-        }
+        double edge = 0, top = 0;
+        sits (kind, h.closed, edge, top);
+        h.to1 = bend (edge);
+        if (kind == band) h.to2 = bend (top);
     }
     static float stage (Memory& m, float x, float g, float k, bool top)
     {

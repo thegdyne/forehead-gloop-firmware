@@ -3,11 +3,12 @@ import fs from "fs";
 const [, , page, out, seedText, secondsText] = process.argv;
 let html = fs.readFileSync(page, "utf8"), script = html.slice(html.lastIndexOf("<script>") + 8, html.lastIndexOf("</script>"));
 const swap = (a, b) => { if (script.split(a).length !== 2) throw new Error("the sketch has changed, not found once: " + a); script = script.replace(a, () => b); };
-swap('send({t:"load",v:loop0});', "");
+swap('send({t:"load",v:loop0});', "eng.attach(makeFx(RATE,EFFECTS));");
 swap("const x=ip<0?0:input[ip];", "const x=ip<0?0:input[ip];HEARD.push(x);");
-swap("if(len)for(const h of heads)aim(h)}", "for(let j=0;j<4;j++)sig[j]=Math.fround(sig[j]);JACKS.push(...sig);if(len)for(const h of heads)aim(h)}");
+swap("gates();if(len)for(const h of heads)aim(h)}", "for(let j=0;j<4;j++)sig[j]=Math.fround(sig[j]);JACKS.push(...sig);gates();if(len)for(const h of heads)aim(h)}");
 swap("show();requestAnimationFrame(frame);\n}", "show();requestAnimationFrame(frame);TEST={turnEnc,click,S,send,px,dl,dr,cables};\n}");
 let clock = 0, dice = 0, next = null, timers = [], id = 0;
+globalThis.EFFECTS = Buffer.from(html.match(/<script id="effects" type="text\/plain">([^<]*)/)[1], "base64");
 globalThis.HEARD = []; globalThis.JACKS = []; globalThis.TEST = null;
 const roll = s => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return s >>> 0 };
 dice = 1; Math.random = () => (dice = roll(dice)) / 4294967296;
@@ -33,15 +34,15 @@ for (let k = 0; k < frames; k++) {
   clock = (k + 1) * 10; const did = [];
   const act = (type, i, v) => { did.push(type, i, v); if (type === 1) T.turnEnc(i, v); else if (type === 2) T.click(i); else if (type === 3) { T.S.vol[i] = v; T.send({ t: "vol", i, v }) }
     else if (type === 4) made.rec.onclick(); else if (type === 5) (v ? made.clear.on.pointerdown : made.clear.on.pointerup).forEach(f => f());
-    else if (type === 6) made.jset.onclick(); else if (type === 7) { T.S.jack[i] = ["off", "slow", "chaos", "fast", "slow2"][v]; T.send({ t: "jack", i, v: T.S.jack[i] }) } };
+    else if (type === 6) made.jset.onclick(); else if (type === 7) { T.S.jack[i] = ["off", "slow", "chaos", "fast", "slow2", "notes", "trig"][v]; T.send({ t: "jack", i, v: T.S.jack[i] }) } };
   if (turning > 0) { turning--; if (k % 3 === 0) act(1, knob, speed) }
   else if (rnd() < .03) { knob = Math.floor(rnd() * 4); speed = pick([1, 1, 2, 3, 6, 12, 30]) * pick([1, -1]); turning = Math.floor(10 + rnd() * 120) }
-  if (rnd() < .008) act(2, Math.floor(rnd() * 4), 0);
+  if (rnd() < .014) act(2, Math.floor(rnd() * 4), 0);
   if (rnd() < .01) act(3, Math.floor(rnd() * 4), Math.fround(pick([0, .3, .5, .5, .7, 1])));
   if (k === nextRecord) { act(4, 0, 0); nextRecord = k + Math.floor(pick([5, 80, 400, 900, 1800]) + rnd() * 100) }
   if (held > 0) { if (--held === 0) act(5, 0, 0) } else if (rnd() < .0016) { act(5, 0, 1); held = pick([30, 110, 130]) }
-  if (rnd() < .003) act(6, 0, 0);
-  if (rnd() < .002) act(7, Math.floor(rnd() * 4), Math.floor(rnd() * 5));
+  if (rnd() < .006) act(6, 0, 0);
+  if (rnd() < .002) act(7, Math.floor(rnd() * 4), Math.floor(rnd() * 7));
   const due = timers.filter(t => t.at <= clock); timers = timers.filter(t => t.at > clock); due.forEach(t => t.f());
   globalThis.HEARD.length = globalThis.JACKS.length = 0;
   const f = next; if (k === 0) { /* the sketch's own clock starts one step back */ } f(clock);

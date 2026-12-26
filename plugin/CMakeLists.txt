@@ -4,7 +4,7 @@ if (NOT CMAKE_BUILD_TYPE)
 endif ()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
 project(ForeHeadGloop VERSION 0.1.0 LANGUAGES C CXX)
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # JUCE is fetched the first time, at the version it was made with. To use a copy you have: -DFETCHCONTENT_SOURCE_DIR_JUCE=<folder>

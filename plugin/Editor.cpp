@@ -99,7 +99,7 @@ void Editor::Face::mouseDown (const juce::MouseEvent& e)
         case pot: processor.volumes[held.i]->beginChangeGesture(); break;
         case record: processor.with ([] (auto& panel) { panel.record(); }); processor.log ("mouse: Record"); break;
         case clear: processor.with ([&] (auto& panel) { panel.clear (true, pressedAt); }); processor.log ("mouse: Clear down"); break;
-        case setup: processor.with ([] (auto& panel) { panel.setup(); }); processor.log ("mouse: small button"); break;
+        case setup: processor.with ([] (auto& panel) { panel.setup (Processor::clock()); }); processor.log ("mouse: small button"); break;
         case nothing: break;
     }
     repaint();
@@ -133,7 +133,7 @@ void Editor::Face::mouseUp (const juce::MouseEvent&)
     {
         processor.with ([&] (auto& panel) {
             if (far > 4) panel.restore (held.i, before);
-            panel.click (held.i);
+            panel.click (held.i, now);
         });
         quietUntil[held.i] = now + 250;
         processor.log ("mouse: click " + juce::String (held.i + 1));
@@ -169,7 +169,7 @@ void Editor::Face::drawPanel (juce::Graphics& g) const
     };
     const Colour white (0xfff4f4f1), rim (0xffb9bbb6);
     button (14, 23, 8, white, rim, processor.inSetup, lit, held.kind == setup);
-    label (g, "Jacks, Outs", at (14.5f, 27.8f));
+    label (g, "Jacks, Outs, FX", at (14.5f, 27.8f));
     button (25.5f, 76, 12.5f, Colour (0xffe2311d), Colour (0xff8d1a0d), processor.recordLamp, Colour (0xfff6a79d), held.kind == record);
     label (g, "Record", at (25.5f, 81.8f));
     button (75.5f, 76, 12.5f, white, rim, false, white, held.kind == clear);
@@ -269,7 +269,7 @@ void Editor::Face::paint (juce::Graphics& g)
     for (int i = 0; i < 4; ++i) g.drawText ("Jack " + juce::String (i + 1), 512 + (i % 2) * 324, 416 + (i / 2) * 68, 200, 22, juce::Justification::left);
     g.setFont (font (17));
     static const char* const rows[][2] = { { "Silver knobs", "CC 21 to 24, relative. Pressing them: 111 to 114" }, { "White pots", "CC 51 to 54" },
-                                           { "Record, and the Rec jack", "CC 81" }, { "Clear", "CC 82, held for a second" }, { "Jacks, Outs", "CC 83" } };
+                                           { "Record, and the Rec jack", "CC 81" }, { "Clear", "CC 82, held for a second" }, { "Jacks, Outs, FX", "CC 83" } };
     for (int i = 0; i < 5; ++i)
     {
         g.setColour (juce::Colours::white);

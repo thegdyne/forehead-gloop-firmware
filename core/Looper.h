@@ -1,6 +1,7 @@
 // The looper: one recording, four heads. Plain C++, no allocation, no libraries.
 // The same code runs in the plugin and on the module. sketch/index.html is the original it is checked against.
 #pragma once
+#include "Effects.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -10,12 +11,15 @@
 namespace forehead
 {
 constexpr int kHeads = 4;
-enum class Target : uint8_t { pos, size, pitch, vol };
+enum class Target : uint8_t { pos, size, pitch, volts, vol, trigger, colour, colourSetting, space, spaceSetting, count }; // what a jack can do for its head
+constexpr float kFullVolts = 5; // what a jack's 1 stands for
 
 struct HeadSet // what the controls ask of a head
 {
     double pos = 0, z = 1; // where it starts and how long it is, as parts of the recording
     int pitch = 0;         // semitones
+    bool back = false;     // backwards
+    double colour = 0, space = 0; // how much of each effect
     double pan = 0;        // -1 is out A only, 1 is out B only
     double amt = 0;        // how far its jack moves it
     Target to = Target::pos;
@@ -23,10 +27,12 @@ struct HeadSet // what the controls ask of a head
 
 struct Command
 {
-    enum Type : uint8_t { none, head, vol, hold, hear, threshold, rec, clear } type = none;
+    enum Type : uint8_t { none, head, vol, hold, hear, effect, threshold, rec, clear } type = none;
     uint8_t i = 0;
     float v = 0;
     int made = 0; // which recording it is about
+    int kind = 0; // for an effect: i is 0 for Colour or 1 for Space, this is which one,
+    double setting = 0; // and this is its one setting, from 0 to 1
     HeadSet set;
 };
 
@@ -38,13 +44,20 @@ struct State // what the screen and the controls can see
     float level = 0, jack[kHeads] = {};
     const char* note = "";
     struct { double pos, z; } set[kHeads] = {};
-    struct { double start, end, at; } heads[kHeads] = {};
+    struct { double start, end, at; bool playing; } heads[kHeads] = {};
+    double setting[2] = { .5, .5 }; // the effects' settings, with what the jacks do to them
+};
+
+struct Effects // big, so on the module it goes in SDRAM
+{
+    Colour colour;
+    Space space;
 };
 
 class Looper
 {
 public:
-    static constexpr int kPeak = 256, kEvery = 32; // samples in a peak, and between looks at the jacks
+    static constexpr int kPeak = 256, kEvery = 32, kLane = 128; // samples in a peak, and between looks at the jacks
 
     static constexpr size_t floatsNeeded (int rate, int seconds)
     {
@@ -52,9 +65,12 @@ public:
         return max + 2 * m + max / kPeak + 2 + m + (size_t) rate / 100;
     }
 
-    // memory: floatsNeeded() floats, kept by the caller (on the module, in SDRAM).
-    void init (int sampleRate, int seconds, float* memory, uint32_t seed = 1)
+    // memory: floatsNeeded() floats. That and the effects are kept by the caller (on the module, in SDRAM).
+    void init (int sampleRate, int seconds, float* memory, Effects& effects, uint32_t seed = 1)
     {
+        fx = &effects;
+        fx->colour.prepare (sampleRate);
+        fx->space.prepare (sampleRate);
         rate = sampleRate;
         max = rate * seconds;
         margin = rate / 25;
@@ -71,6 +87,9 @@ public:
         before = peaks + max / kPeak + 2;
         random = seed ? seed : 1;
         for (auto& h : heads) h = {};
+        chosen[0] = { Colour::heating, Colour::usual[Colour::heating] };
+        chosen[1] = { Space::hall, Space::usual[Space::hall] };
+        for (int q = 0; q < 2; ++q) moved[q] = chosen[q].setting;
         bi = recorded = len = after = shut = made = 0;
         rec = waiting = false;
         note = "";
@@ -90,7 +109,7 @@ public:
         return true;
     }
 
-    // jacks: four values from -1 to 1 for every 32 samples, or nullptr when there are none.
+    // jacks: four values from -1 to 1 (that is 5 volts) for every 32 samples, or nullptr when there are none.
     void process (const float* in, float* outA, float* outB, int n, const float* jacks)
     {
         turnstile.fetch_add (1, std::memory_order_acq_rel);
@@ -99,54 +118,11 @@ public:
             obey (queue[t % kQueue]);
             taken.store (++t, std::memory_order_release);
         }
-        for (int i = 0; i < n; ++i)
+        for (int c = 0; c < n; c += kLane)
         {
-            if (i % kEvery == 0)
-            {
-                for (int j = 0; j < kHeads; ++j) jack[j] = jacks ? jacks[i / kEvery * kHeads + j] : 0;
-                if (len) for (int j = 0; j < kHeads; ++j) aim (j);
-            }
-            const float x = in ? in[i] : 0, size = std::fabs (x);
-            level = std::max (size, level * fall);
-            if (waiting && size >= threshold) begin (lead);
-
-            float a = 0, b = 0;
-            if (len)
-            {
-                for (auto& h : heads)
-                {
-                    const float v = render (h);
-                    h.l += (h.toL - h.l) * glide;
-                    h.r += (h.toR - h.r) * glide;
-                    a += v * h.l;
-                    b += v * h.r;
-                }
-                a *= .5f * boost;
-                b *= .5f * boost;
-                if (shut)
-                {
-                    const float g = (float) (shut - 1) / (float) shutLength;
-                    a *= g;
-                    b *= g;
-                    if (! --shut) empty();
-                }
-            }
-            if (rec)
-            {
-                buf[margin + recorded] = x;
-                peak (recorded, size);
-                if (++recorded == max)
-                {
-                    finish();
-                    say ("FULL, NOW LOOPING");
-                }
-            }
-            else if (len && after > 0)
-                buf[2 * margin + len - after--] = x;
-            before[bi] = x;
-            if (++bi == beforeSize) bi = 0;
-            outA[i] = soft (a);
-            outB[i] = soft (b);
+            const int m = std::min (kLane, n - c);
+            for (int i = 0; i < m; ++i) play (in ? in[c + i] : 0, i, jacks ? jacks + (c + i) / kEvery * kHeads : nullptr);
+            mix (outA + c, outB + c, m);
         }
         if (noteLeft > 0 && (noteLeft -= n) <= 0) note = "";
         share();
@@ -209,9 +185,11 @@ private:
     {
         HeadSet set;
         float vol = 0, gain = 0, g = 0, l = 1, r = 1, toL = 1, toR = 1;
-        bool on = false, active = false, leaving = false, whole = true, flat = false, held = false;
-        double at = 0, was = 0, start = 0, end = 0, step = 1, heldStart = 0, heldEnd = 0;
-        int fade = 1, fading = 0, fadeLength = 1, ask = -1;
+        float colour = 0, coloured = 0, toSpace = 0, sent = 0, toDry = 1, dry = 1; // what each goes to, and where it is
+        bool on = false, active = false, leaving = false, whole = true, flat = false, ask = false;
+        bool held = false, once = false, high = false; // its Position is turning; it plays once for each trigger; its jack is high
+        double at = 0, was = 0, start = 0, end = 0, step = 1, way = 1, heldStart = 0, heldEnd = 0;
+        int fade = 1, fading = 0, fadeLength = 1;
     };
 
     static double keep (double v, double a, double b) { return v < a ? a : v > b ? b : v; }
@@ -245,7 +223,6 @@ private:
     void fresh()
     {
         std::memset (hist, 0, sizeof (hist));
-
     }
     void count (float p)
     {
@@ -272,6 +249,101 @@ private:
         return 1e-6;
     }
 
+    // ---- one sample of everything but the effects
+    void play (float x, int i, const float* jacks)
+    {
+        if (i % kEvery == 0)
+        {
+            for (int j = 0; j < kHeads; ++j) jack[j] = jacks ? jacks[j] : 0;
+            gates();
+            if (len) for (int j = 0; j < kHeads; ++j) aim (j);
+        }
+        const float size = std::fabs (x);
+        level = std::max (size, level * fall);
+        if (waiting && size >= threshold) begin (lead);
+        if (len)
+        {
+            const float k = .5f * boost * (shut ? (float) (shut - 1) / (float) shutLength : 1.f);
+            for (int j = 0; j < kHeads; ++j)
+            {
+                raw[j][i] = render (heads[j]) * k;
+                loud[j][i] = heads[j].g;
+            }
+            if (shut && ! --shut) empty();
+        }
+        else
+            for (auto& lane : raw) lane[i] = 0;
+        if (rec)
+        {
+            buf[margin + recorded] = x;
+            peak (recorded, size);
+            if (++recorded == max)
+            {
+                finish();
+                say ("FULL, NOW LOOPING");
+            }
+        }
+        else if (len && after > 0)
+            buf[2 * margin + len - after--] = x;
+        before[bi] = x;
+        if (++bi == beforeSize) bi = 0;
+    }
+    // Each head on its own: its colour, its volume, its place. Then what goes into the space they share.
+    void mix (float* outA, float* outB, int n)
+    {
+        for (int q = 0; q < 2; ++q)
+        {
+            moved[q] = chosen[q].setting;
+            for (int j = 0; j < kHeads; ++j)
+                if (heads[j].set.to == (q ? Target::spaceSetting : Target::colourSetting)) moved[q] += heads[j].set.amt * jack[j];
+            moved[q] = keep (moved[q], 0, 1);
+        }
+        fx->colour.set (chosen[0].kind, moved[0]);
+        fx->space.set (chosen[1].kind, moved[1]);
+        bool any = false;
+        for (const auto& h : heads) any = any || h.colour > 0 || h.coloured > 1e-5f;
+        if (any)
+        {
+            float turned[kHeads];
+            float* lanes[kHeads];
+            for (int j = 0; j < kHeads; ++j)
+            {
+                turned[j] = heads[j].colour;
+                lanes[j] = own[j];
+                std::copy_n (raw[j], n, own[j]);
+            }
+            fx->colour.process (lanes, turned, n);
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            float a = 0, b = 0, sa = 0, sb = 0;
+            for (int j = 0; j < kHeads; ++j)
+            {
+                auto& h = heads[j];
+                h.l += (h.toL - h.l) * glide;
+                h.r += (h.toR - h.r) * glide;
+                h.sent += (h.toSpace - h.sent) * glide;
+                h.dry += (h.toDry - h.dry) * glide;
+                h.coloured += ((any ? Colour::mix (chosen[0].kind, h.colour) : 0) - h.coloured) * glide;
+                const float v = (raw[j][i] + (h.coloured > 1e-5f ? (own[j][i] - raw[j][i]) * h.coloured : 0)) * loud[j][i];
+                a += v * h.l * h.dry;
+                b += v * h.r * h.dry;
+                sa += v * h.l * h.sent;
+                sb += v * h.r * h.sent;
+            }
+            outA[i] = a;
+            outB[i] = b;
+            into[0][i] = sa;
+            into[1][i] = sb;
+        }
+        fx->space.process (into[0], into[1], from[0], from[1], n);
+        for (int i = 0; i < n; ++i)
+        {
+            outA[i] = soft (outA[i] + from[0][i]);
+            outB[i] = soft (outB[i] + from[1][i]);
+        }
+    }
+
     // ---- where a head plays
     void aim (int i)
     {
@@ -283,18 +355,27 @@ private:
         const double x = (h.set.pan + 1) * M_PI / 4;
         h.toL = h.set.pan != 0 ? (float) (std::cos (x) * M_SQRT2) : 1;
         h.toR = h.set.pan != 0 ? (float) (std::sin (x) * M_SQRT2) : 1;
-        if (m != 0) switch (h.set.to)
+        double wet = h.set.space, colour = h.set.colour;
+        if (m != 0 || h.set.to == Target::volts) switch (h.set.to)
         {
             case Target::pos: pos = fold (pos + m, 0, 1 - z); break;
             case Target::size: z = keep (z * std::pow (2., m * 4), least / len, 1 - pos); break;
             case Target::pitch: pitch = keep (pitch + 24 * m, -24, 24); break;
+            case Target::volts: pitch = keep (pitch + 12 * kFullVolts * jack[i], -48, 48); break;
             case Target::vol: h.gain = gainOf (keep (h.vol + m, 0, 1)); break;
+            case Target::space: wet = keep (wet + m, 0, 1); break;
+            case Target::colour: colour = keep (colour + m, 0, 1); break;
+            default: break;
         }
-        h.step = std::pow (2., pitch / 12);
+        h.colour = (float) colour;
+        h.toSpace = (float) std::pow (std::min (1., 2 * wet), 1.5); // up to half, the effect is added
+        h.toDry = wet > .5 ? (float) std::cos ((2 * wet - 1) * M_PI / 2) : 1; // and from there the dry sound goes
+        const double speed = std::pow (2., pitch / 12);
+        h.step = speed * h.way;
         h.start = keep (std::floor (pos * len + .5), 0, len - least);
         h.end = keep (h.start + std::floor (z * len + .5), h.start + least, len);
         h.whole = h.start <= 0 && h.end >= len;
-        h.fade = std::max (1, (int) std::floor (std::min ({ (h.end - h.start) / (2 * h.step), (double) fadeMax, (margin - 4) / h.step })));
+        h.fade = std::max (1, (int) std::floor (std::min ({ (h.end - h.start) / (2 * speed), (double) fadeMax, (margin - 4) / speed })));
     }
     void go (Head& h, double to, bool play, int length)
     {
@@ -305,42 +386,70 @@ private:
         h.at = to;
         h.flat = h.whole; // the fade keeps the shape it started with
     }
-    void turn (Head& h)
+    static double first (const Head& h) { return h.set.back ? h.end - 1 : h.start; }
+    static void start (Head& h) { if (h.set.to != Target::trigger) h.ask = true; } // a head on a trigger waits for one
+
+    // A change of direction is a quick slow-down and back up the other way, as tape would, so nothing clicks. Then the triggers.
+    void gates()
     {
-        const double reach = h.fade * h.step, size = h.end - h.start;
-        if (! h.on)
+        const double by = kEvery / (.03 * rate);
+        for (int i = 0; i < kHeads; ++i)
         {
-            if (h.active) go (h, h.at, false, h.fade);
-            h.ask = -1;
-            return;
-        }
-        if (h.held) // its knob is turning: what was playing carries on, and goes round to the new place when it gets to its end
-        {
-            const int f = std::max (1, (int) std::floor (std::min ((double) h.fade, (h.heldEnd - h.heldStart) / (2 * h.step))));
-            if (h.active && h.at >= h.heldEnd - f * h.step)
+            auto& h = heads[i];
+            const double to = h.set.back ? -1 : 1;
+            h.way = to > h.way ? std::min (to, h.way + by) : std::max (to, h.way - by);
+            const bool once = h.set.to == Target::trigger, playing = len && h.on;
+            if (h.once && ! once && playing && ! h.active) h.ask = true;
+            if (once && ! h.once && ! h.held)
             {
                 h.heldStart = h.start;
                 h.heldEnd = h.end;
-                go (h, h.start, true, f);
             }
+            h.once = once;
+            const bool high = jack[i] > (h.high ? .2f : .4f); // up at 2 volts, down again at 1
+            if (once && high && ! h.high && playing) h.ask = true;
+            h.high = high;
+        }
+    }
+    void turn (Head& h)
+    {
+        if (! h.on)
+        {
+            if (h.active) go (h, h.at, false, h.fade);
+            h.ask = false;
             return;
         }
-        if (h.ask >= 0)
+        if (h.ask)
         {
-            const double run = std::min (size / 2, .5 * rate * h.step);
-            const bool end = h.ask == 1;
-            h.ask = -1;
-            go (h, end ? h.end - run : h.start, true, std::min (startFade, h.fade));
+            h.ask = false;
+            h.heldStart = h.start;
+            h.heldEnd = h.end;
+            go (h, first (h), true, std::min (startFade, h.fade));
             return;
         }
         if (! h.active) return;
-        if (h.at >= h.end - reach)
+        // A head whose Position is turning, or that a trigger started, keeps the piece it is playing until it gets to its end.
+        const bool kept = h.held || h.once, back = h.step < 0;
+        const double speed = std::fabs (h.step), a = kept ? h.heldStart : h.start, b = kept ? h.heldEnd : h.end, size = b - a;
+        const int f = kept ? std::max (1, (int) std::floor (std::min ((double) h.fade, size / (2 * std::max (speed, 1e-3))))) : h.fade;
+        const double reach = f * speed;
+        if (back ? h.at <= a + reach - 1 : h.at >= b - reach)
         {
-            const double r = h.at - size;
-            go (h, r >= h.start - reach - 1 && r <= h.end + reach ? r : h.start, true, h.fade);
+            if (h.once) go (h, h.at, false, f);
+            else if (h.held) // it goes round to the new place
+            {
+                h.heldStart = h.start;
+                h.heldEnd = h.end;
+                go (h, first (h), true, f);
+            }
+            else
+            {
+                const double r = h.at + (back ? size : -size);
+                go (h, r >= a - reach - 1 && r <= b + reach ? r : first (h), true, f);
+            }
         }
-        else if (h.at < h.start - reach)
-            go (h, h.start, true, h.fade);
+        else if (! kept && (back ? h.at > b + reach : h.at < a - reach))
+            go (h, first (h), true, f);
     }
     float read (double at) const
     {
@@ -380,7 +489,7 @@ private:
             }
             --h.fading;
         }
-        return hold (v) * h.g;
+        return hold (v);
     }
 
     // ---- recording
@@ -402,7 +511,7 @@ private:
         {
             h.active = h.leaving = h.held = false;
             h.fading = 0;
-            h.ask = -1;
+            h.ask = false;
         }
     }
     void finish()
@@ -429,10 +538,12 @@ private:
             h.set.pos = i ? at[i - 1] : 0;
             h.set.z = i ? z : 1;
             h.set.pitch = 0;
+            h.set.back = false;
+            h.way = 1;
             h.on = true;
             h.held = false;
             aim (i);
-            h.ask = 0;
+            start (h);
         }
     }
     // Heads 2 to 4 each land on the start of a different sound, and never on a bang.
@@ -487,12 +598,14 @@ private:
                     h.set.pos = piece.pos;
                     h.set.z = piece.z;
                     h.set.pitch = piece.pitch;
+                    h.set.back = piece.back;
                 }
+                h.colour = (float) c.set.colour; // with no loop too, so that the effect has settled when one starts
                 aim (c.i & 3);
                 if (! h.on)
                 {
                     h.on = true;
-                    if (len) h.ask = 0;
+                    if (len) start (h);
                 }
                 break;
             }
@@ -504,15 +617,19 @@ private:
                 if (! old && len && ! h.held)
                 {
                     h.held = true;
-                    h.heldStart = h.start;
-                    h.heldEnd = h.end;
+                    if (! h.once)
+                    {
+                        h.heldStart = h.start;
+                        h.heldEnd = h.end;
+                    }
                 }
                 break;
             case Command::hear:
                 if (old) break;
                 h.held = false;
-                if (c.v >= 0 && len && h.on) h.ask = c.v > 0;
+                if (c.v >= 0 && len && h.on) start (h);
                 break;
+            case Command::effect: chosen[c.i & 1] = { c.kind, c.setting }; break;
             case Command::threshold:
                 if (c.v > 0 || ! waiting) threshold = c.v;
                 break;
@@ -556,8 +673,9 @@ private:
             const auto& h = heads[i];
             s.jack[i] = jack[i];
             s.set[i] = { h.set.pos, h.set.z };
-            s.heads[i] = { h.start, h.end, h.at };
+            s.heads[i] = { h.start, h.end, h.at, h.active };
         }
+        for (int q = 0; q < 2; ++q) s.setting[q] = moved[q];
     }
 
     static constexpr uint32_t kQueue = 128;
@@ -566,6 +684,10 @@ private:
     std::atomic<uint32_t> written { 0 }, taken { 0 }, turnstile { 0 };
     State shared;
     Head heads[kHeads];
+    Effects* fx = nullptr;
+    struct { int kind; double setting; } chosen[2] = {};
+    double moved[2] = {};
+    float raw[kHeads][kLane] = {}, own[kHeads][kLane] = {}, loud[kHeads][kLane] = {}, into[2][kLane] = {}, from[2][kLane] = {};
     float *buf = nullptr, *peaks = nullptr, *before = nullptr;
     float glide = 0, fall = 0, level = 0, threshold = 0, boost = 1, roof = 9, jack[kHeads] = {};
     int rate = 48000, max = 0, margin = 0, fadeMax = 0, startFade = 0, lead = 0, beforeSize = 1, shutLength = 1;

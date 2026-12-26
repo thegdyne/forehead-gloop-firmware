@@ -23,7 +23,7 @@ public:
             began = -1e9;
             waiting = 0;
             quietUntil = ms + 250;
-            panel.click (i);
+            panel.click (i, ms);
         }
         if (ms < quietUntil)
         {

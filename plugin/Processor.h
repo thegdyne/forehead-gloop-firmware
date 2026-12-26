@@ -57,6 +57,7 @@ private:
     struct Unit
     {
         std::vector<float> memory;
+        forehead::Effects effects;
         forehead::Looper looper;
         forehead::Panel panel { looper };
         forehead::Knob knobs[4];

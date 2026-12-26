@@ -86,6 +86,7 @@ function makeEngine(rate,maxSec){
  const MAX=Math.floor(maxSec*rate),M=Math.floor(.04*rate),FADE=Math.floor(.02*rate),START=Math.floor(.015*rate),GL=1-Math.exp(-1/(.01*rate)),PK=256,W=128,LEAD=Math.floor(.01*rate),FALL=Math.exp(-1/(.12*rate));
  const buf=new Float32Array(MAX+2*M),before=new Float32Array(M+LEAD),peaks=new Float32Array(Math.ceil(MAX/PK)+1),bins=new Float32Array(W);
  let bi=0,rec=false,recorded=0,len=0,after=0,note="",noteT=0,input=new Float32Array(1),ip=0,hear=0,zoom=null,made=0,waiting=false,thr=0,level=0,time=0,L=[-8,-8,27];
+ const F=Math.fround,GF=F(GL); // these are kept as the C++ keeps them, so that the two can be compared
  let fx=null;const effects=[{type:0,len:.5},{type:2,len:.5}],moved=[.5,.5],lanes=n=>Array.from({length:n},()=>new Float32Array(128)),raw=lanes(4),own=lanes(4),loud=lanes(4),wetIn=lanes(2),wetOut=lanes(2),turned=[0,0,0,0]; // Colour, then Space
  const NOTES=[0,3,7,12,10,7,5,-5]; // semitones, as a sequencer would send them at a volt an octave
  const jacks=["off","off","off","off"],sig=[0,0,0,0];
@@ -126,7 +127,7 @@ function makeEngine(rate,maxSec){
   else if(out)go(h,first(h),true,f)}
  function read(at){let i=Math.floor(at);const f=at-i;if(i<1-M||i>len+M-3)i=((i%len)+len)%len;const p=M+i;if(f<=0)return buf[p];
   const a=buf[p-1],b=buf[p],c=buf[p+1],d=buf[p+2],c1=.5*(c-a),c2=a-2.5*b+2*c-.5*d,c3=.5*(d-a)+1.5*(b-c);return((c3*f+c2)*f+c1)*f+b}
- function render(h){h.g+=(h.gain-h.g)*GL;if(!h.fl)turn(h);if(!h.active&&!h.fl)return 0;
+ function render(h){h.g=F(h.g+F(F(F(h.gain)-h.g)*GF));if(!h.fl)turn(h);if(!h.active&&!h.fl)return 0;
   let i=1,o=0,v=0;if(h.fl){const a=1-h.fl/h.fn;i=h.flat?a:Math.sin(a*Math.PI/2);o=h.flat?1-a:Math.cos(a*Math.PI/2)}
   if(h.active){v+=read(h.at)*i;h.at+=h.step}
   if(h.fl){if(h.leaving){v+=read(h.la)*o;h.la+=h.step}h.fl--}
@@ -151,7 +152,7 @@ function makeEngine(rate,maxSec){
    else if(c.t==="jack")jacks[c.i]=c.v;
    else if(c.t==="zoom")zoom=c.v;
    else if(c.t==="effect")effects[c.i]=c.v;
-   else if(c.t==="hold"&&len){if(!h.held){h.held=true;h.hs=h.start;h.he=h.end}}
+   else if(c.t==="hold"&&len){if(!h.held){h.held=true;if(!h.once){h.hs=h.start;h.he=h.end}}}
    else if(c.t==="hear"){h.held=false;if(c.end>=0&&len&&h.on)start(h)}
    else if(c.t==="input"){input=c.v;ip=0}
    else if(c.t==="thr"){if(c.v>0||!waiting)thr=c.v}
@@ -168,9 +169,9 @@ function makeEngine(rate,maxSec){
     before[bi]=x;if(++bi===before.length)bi=0}
     // Each head on its own: its colour, its volume, its place. Then what goes into the space they share.
     for(let q=0;q<2;q++){moved[q]=effects[q].len;for(let j=0;j<4;j++)if(heads[j].to===(q?"sset":"cset"))moved[q]+=heads[j].amt*sig[j];moved[q]=cl(moved[q],0,1);if(fx)fx.set(q,effects[q].type,moved[q])}
-    if(fx&&heads.some(h=>h.colour>0||h.c>1e-5)){heads.forEach((h,j)=>turned[j]=h.colour);fx.colour(raw,own,turned,m);if(effects[0].type>1)for(const h of heads)h.colour=Math.min(1,20*h.colour)}else for(const h of heads)h.colour=0; // a filter replaces the sound, and the amount is how far it closes
+    const any=fx&&heads.some(h=>h.colour>0||h.c>1e-5);if(any){heads.forEach((h,j)=>turned[j]=h.colour);fx.colour(raw,own,turned,m)}const part=h=>!any?0:F(effects[0].type>1?Math.min(1,F(20*F(h.colour))):h.colour); // a filter replaces the sound, and the amount is how far it closes
     wetIn[0].fill(0);wetIn[1].fill(0);
-    for(let i=0;i<m;i++){let a=0,b=0,sa=0,sb=0;heads.forEach((h,j)=>{h.l+=(h.lt-h.l)*GL;h.r+=(h.rt-h.r)*GL;h.s+=(h.send-h.s)*GL;h.d+=(h.dry-h.d)*GL;h.c+=(h.colour-h.c)*GL;
+    for(let i=0;i<m;i++){let a=0,b=0,sa=0,sb=0;heads.forEach((h,j)=>{h.l=F(h.l+F(F(F(h.lt)-h.l)*GF));h.r=F(h.r+F(F(F(h.rt)-h.r)*GF));h.s=F(h.s+F(F(F(h.send)-h.s)*GF));h.d=F(h.d+F(F(F(h.dry)-h.d)*GF));h.c=F(h.c+F(F(part(h)-h.c)*GF));
       const v=(raw[j][i]+(h.c>1e-5?(own[j][i]-raw[j][i])*h.c:0))*loud[j][i];a+=v*h.l*h.d;b+=v*h.r*h.d;sa+=v*h.l*h.s;sb+=v*h.r*h.s});l[c+i]=a;r[c+i]=b;wetIn[0][i]=sa;wetIn[1][i]=sb}
     if(fx){fx.space(wetIn,wetOut,m);for(let i=0;i<m;i++){l[c+i]+=wetOut[0][i];r[c+i]+=wetOut[1][i]}}
     for(let i=c;i<c+m;i++){l[i]=soft(l[i]);r[i]=soft(r[i])}}

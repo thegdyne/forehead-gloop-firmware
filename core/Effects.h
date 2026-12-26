@@ -26,6 +26,12 @@ public:
     // Heat and Crush are mixed in by a head's amount. A filter replaces the sound, and the amount is how far it closes.
     static float mix (int type, float amount) { return type < lowPass ? amount : std::min (1.f, amount * 20); }
 
+    static bool sits (int type, double amount, double& edge, double& top) // true for a filter
+    {
+        if (type >= lowPass) Filter::sits ((Filter::Kind) (type - lowPass), amount, edge, top);
+        return type >= lowPass;
+    }
+
     void prepare (double rate)
     {
         heat.set (amounts[heating]);

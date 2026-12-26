@@ -2,11 +2,12 @@
 #include "Editor.h"
 
 using namespace forehead;
+using forehead::Colour;
 
 static juce::AudioProcessorValueTreeState::ParameterLayout layout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout all;
-    const float volumes[] = { .5f, .42f, .42f, 0 };
+    const float volumes[] = { .5f, 0, 0, 0 };
     juce::StringArray kinds;
     for (auto* n : Signals::names) kinds.add (n);
     for (int i = 0; i < 4; ++i)
@@ -70,7 +71,7 @@ void Processor::prepareToPlay (double rate, int)
     unit.reset();
     auto made = std::make_unique<Unit>();
     made->memory.resize (Looper::floatsNeeded (wanted, seconds));
-    made->looper.init (wanted, seconds, made->memory.data(), (uint32_t) juce::Random::getSystemRandom().nextInt (0x7fffffff) + 1);
+    made->looper.init (wanted, seconds, made->memory.data(), made->effects, (uint32_t) juce::Random::getSystemRandom().nextInt (0x7fffffff) + 1);
     for (int i = 0; i < 4; ++i) made->sent[i] = volumes[i]->getValue();
     made->panel.begin (settings, made->sent);
     unit = std::move (made);
@@ -97,7 +98,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         return;
     }
     int kinds[4];
-    for (int j = 0; j < 4; ++j) kinds[j] = juce::jlimit (0, 5, juce::roundToInt (jackKinds[j]->load()));
+    for (int j = 0; j < 4; ++j) kinds[j] = juce::jlimit (0, Signals::count - 1, juce::roundToInt (jackKinds[j]->load()));
     for (int done = 0; done < total;)
     {
         const int n = juce::jmin (chunk, total - done);
@@ -130,7 +131,7 @@ void Processor::obey (int number, int value, double ms)
     }
     else if (number == cc::record) { if (value > 63) panel.record(); }
     else if (number == cc::clear) panel.clear (value > 63, ms);
-    else if (number == cc::setup) { if (value > 63) panel.setup(); }
+    else if (number == cc::setup) { if (value > 63) panel.setup (ms); }
     else return;
     log ("CC " + juce::String (number) + " = " + juce::String (value));
 }
@@ -173,15 +174,16 @@ void Processor::tick (double ms)
     if (changed) ++pictures;
 
    #if FOREHEAD_LOG
-    static const char* const steps[] = { "position", "size", "pitch" };
-    static const char* const pages[] = { "playing", "jacks", "outputs" };
+    static const char* const steps[] = { "position", "size", "pitch", "direction" };
+    static const char* const pages[] = { "playing", "jacks", "outputs", "colour", "space" };
     const auto& s = panel.state();
     juce::String now;
     now << pages[panel.pageNow()] << ", " << steps[panel.stepNow()] << (s.rec ? ", RECORDING" : s.waiting ? ", WAITING" : s.total > 0 ? ", LOOPING " + juce::String (s.total / unitRate, 2) + " s" : ", EMPTY");
     if (*s.note) now << ", says " << s.note;
     if (s.total > 0 && ! s.rec)
         for (int i = 0; i < 4; ++i)
-            now << " | " << i + 1 << ": " << juce::String (panel.headSet (i).pos * s.total / unitRate, 3) << " s, " << juce::String (panel.headSet (i).z * s.total / unitRate, 3) << " s, " << panel.headSet (i).pitch;
+            now << " | " << i + 1 << ": " << juce::String (panel.headSet (i).pos * s.total / unitRate, 3) << " s, " << juce::String (panel.headSet (i).z * s.total / unitRate, 3) << " s, " << panel.headSet (i).pitch << (panel.headSet (i).back ? ", back" : "") << (s.heads[i].playing ? "" : ", waits")
+                << ", " << Colour::names[panel.effectNow (0)] << " " << juce::String (panel.headSet (i).colour, 2) << ", " << Space::names[panel.effectNow (1)] << " " << juce::String (panel.headSet (i).space, 2);
     if (now != lastState)
     {
         lastState = now;
@@ -201,7 +203,7 @@ void Processor::getStateInformation (juce::MemoryBlock& out)
             const juce::String n (i + 1);
             setup.setProperty ("output" + n, settings.pan[i], nullptr);
             setup.setProperty ("amount" + n, settings.amount[i], nullptr);
-            setup.setProperty ("moves" + n, (int) settings.to[i], nullptr);
+            setup.setProperty ("job" + n, (int) settings.to[i], nullptr);
         }
     }
     state.removeChild (state.getChildWithName ("SETUP"), nullptr);
@@ -226,7 +228,8 @@ void Processor::setStateInformation (const void* data, int size)
             };
             settings.pan[i] = number ("output" + n, settings.pan[i]);
             settings.amount[i] = number ("amount" + n, settings.amount[i]);
-            settings.to[i] = (Target) juce::jlimit (0, 3, (int) setup.getProperty ("moves" + n, 0));
+            const int before = juce::jlimit (0, 3, (int) setup.getProperty ("moves" + n, 0)); // saved by the first version, which had four
+            settings.to[i] = (Target) juce::jlimit (0, (int) Target::count - 1, (int) setup.getProperty ("job" + n, before == 3 ? (int) Target::vol : before));
         }
         if (unit) unit->panel.use (settings);
     }
