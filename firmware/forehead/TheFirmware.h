@@ -77,6 +77,7 @@ public:
         if (going) panel.use (kept);
     }
 
+#ifndef RUNR_MODULE // there is no log on the module, and no room to spare
     void describe (char* text, size_t size) const override
     {
         static const char* const steps[] = { "position", "size", "pitch", "direction" };
@@ -96,6 +97,7 @@ public:
         }
     }
 
+#endif
     const forehead::Panel& inside() const { return panel; } // for its check
 
 private:

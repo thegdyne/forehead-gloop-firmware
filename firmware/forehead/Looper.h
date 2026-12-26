@@ -11,7 +11,7 @@
 namespace forehead
 {
 constexpr int kHeads = 4;
-enum class Target : uint8_t { pos, size, pitch, volts, vol, trigger, colour, colourSetting, space, spaceSetting, count }; // what a jack can do for its head
+enum class Target : uint8_t { pos, size, pitch, volts, vol, pan, trigger, colour, colourSetting, space, spaceSetting, count }; // what a jack can do for its head
 constexpr float kFullVolts = 5; // what a jack's 1 stands for
 
 struct HeadSet // what the controls ask of a head
@@ -362,11 +362,8 @@ private:
         if (! len) return;
         auto& h = heads[i];
         const double least = std::min (len, 256);
-        double pos = h.set.pos, z = h.set.z, pitch = h.set.pitch, vol = h.vol;
+        double pos = h.set.pos, z = h.set.z, pitch = h.set.pitch, vol = h.vol, pan = h.set.pan;
         h.gain = gainOf (h.vol);
-        const double x = (h.set.pan + 1) * M_PI / 4;
-        h.toL = h.set.pan != 0 ? (float) (std::cos (x) * M_SQRT2) : 1;
-        h.toR = h.set.pan != 0 ? (float) (std::sin (x) * M_SQRT2) : 1;
         double wet = h.set.space, colour = h.set.colour;
         for (int j = 0; j < kHeads; ++j)
         {
@@ -380,11 +377,15 @@ private:
             case Target::pitch: pitch = keep (pitch + 24 * m, -24, 24); break;
             case Target::volts: pitch = keep (pitch + 12 * kFullVolts * jack[j], -48, 48); break;
             case Target::vol: h.gain = gainOf (vol = keep (vol + m, 0, 1)); break;
+            case Target::pan: pan = keep (pan + 2 * m, -1, 1); break;
             case Target::space: wet = keep (wet + m, 0, 1); break;
             case Target::colour: colour = keep (colour + m, 0, 1); break;
             default: break;
             }
         }
+        const double x = (pan + 1) * M_PI / 4;
+        h.toL = pan != 0 ? (float) (std::cos (x) * M_SQRT2) : 1;
+        h.toR = pan != 0 ? (float) (std::sin (x) * M_SQRT2) : 1;
         h.colour = (float) colour;
         h.toSpace = (float) std::pow (std::min (1., 2 * wet), 1.5); // up to half, the effect is added
         h.toDry = wet > .5 ? (float) std::cos ((2 * wet - 1) * M_PI / 2) : 1; // and from there the dry sound goes

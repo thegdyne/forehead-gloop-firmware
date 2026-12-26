@@ -724,10 +724,10 @@ private:
         }
     }
 
-    static constexpr const char* jobNames[] = { "POS", "SIZE", "PITCH", "V/OCT", "VOL", "TRIG", "C.AMT", "C.SET", "S.AMT", "S.SET" };
-    static constexpr const char* jobWords[] = { "POSITION", "SIZE", "PITCH", "1V PER OCTAVE", "VOLUME", "TRIGGER", "COLOUR AMOUNT", "COLOUR SETTING", "SPACE AMOUNT", "SPACE SETTING" };
-    // Where each job starts, with 5 volts in the jack: POS moves by 15% of the loop, SIZE doubles, PITCH goes up an octave
-    static constexpr double starts[] = { .15, .25, .5, .15, .5, .15, .5, .25, .5, .25 };
+    static constexpr const char* jobNames[] = { "POS", "SIZE", "PITCH", "V/OCT", "VOL", "PAN", "TRIG", "C.AMT", "C.SET", "S.AMT", "S.SET" };
+    static constexpr const char* jobWords[] = { "POSITION", "SIZE", "PITCH", "1V PER OCTAVE", "VOLUME", "PANNING", "TRIGGER", "COLOUR AMOUNT", "COLOUR SETTING", "SPACE AMOUNT", "SPACE SETTING" };
+    // Where each job starts, with 5 volts in the jack: POS moves by 15% of the loop, SIZE doubles, PITCH goes up an octave, PAN goes from the middle to B
+    static constexpr double starts[] = { .15, .25, .5, .15, .5, .5, .15, .5, .25, .5, .25 };
 
     // All four jacks, with the one being changed lit, and that one in words underneath
     void drawJacks (bool message)

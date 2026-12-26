@@ -18,7 +18,7 @@ fi
 out=build/gloop/$name
 mkdir -p "$out" build/firmware
 chip=(-mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard)
-flags=("${chip[@]}" ${OPT:--Os} -DNDEBUG -DUSE_HAL_DRIVER -DSTM32H750xx -DHSE_VALUE=16000000 -DCORE_CM7 -DSTM32H750IB -DARM_MATH_CM7 -DUSE_FULL_LL_DRIVER -DFILEIO_ENABLE_FATFS_READER
+flags=("${chip[@]}" ${OPT:--Os} -DNDEBUG -DRUNR_MODULE -DUSE_HAL_DRIVER -DSTM32H750xx -DHSE_VALUE=16000000 -DCORE_CM7 -DSTM32H750IB -DARM_MATH_CM7 -DUSE_FULL_LL_DRIVER -DFILEIO_ENABLE_FATFS_READER
   '-DRUMINATION_FAST=__attribute__ ((optimize ("O2")))'
   -ffunction-sections -fdata-sections -include stm32h7xx.h)
 for i in . src src/sys src/usbd src/usbh Drivers/CMSIS_5/CMSIS/Core/Include Drivers/CMSIS-DSP/Include Drivers/CMSIS-Device/ST/STM32H7xx/Include Drivers/STM32H7xx_HAL_Driver/Inc \
