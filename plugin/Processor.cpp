@@ -194,12 +194,12 @@ void Processor::tick (double ms)
     lights = f.lights();
 
    #if RUNR_LOG
-    char now[2048] = {};
-    f.describe (now, sizeof (now));
-    if (now != lastState)
+    char line[2048] = {};
+    f.describe (line, sizeof (line));
+    if (const auto now = juce::String::fromUTF8 (line); now != lastState)
     {
         lastState = now;
-        log (lastState);
+        log (now);
     }
    #endif
 }

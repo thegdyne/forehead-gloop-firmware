@@ -666,7 +666,9 @@ private:
                 const int n = nearest (std::fabs (p) * 100);
                 middle (n < 2 ? "BOTH" : p < 0 ? "A" : "B", i, 22);
                 box (x + 15 + nearest (p * 14) - 2, 36, 5, 7);
-                std::snprintf (t, sizeof (t), n < 2 ? "" : n > 99 ? "ONLY" : "%d%%", n);
+                if (n < 2) *t = 0;
+                else if (n > 99) std::snprintf (t, sizeof (t), "ONLY");
+                else std::snprintf (t, sizeof (t), "%d%%", n);
             }
             else
             {

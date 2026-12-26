@@ -4,7 +4,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-"${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra "$here/match.cpp" -o "$tmp/match"
+# contract=off: a Mac otherwise rounds some sums once where the browser rounds twice, and an edge can land a dot along
+"${CXX:-c++}" -std=c++20 -O2 -ffp-contract=off -Wall -Wextra "$here/match.cpp" -o "$tmp/match"
 bad=0
 for seed in ${SEEDS:-1 2 3 4 5 6}; do
   node "$here/play.mjs" "$here/../sketch/index.html" "$tmp/play" "$seed" "${SECONDS_EACH:-60}"
