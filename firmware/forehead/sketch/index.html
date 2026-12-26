@@ -299,8 +299,8 @@ const cables=()=>S.jack.forEach((k,i)=>{$("j"+i).value=k;$("hole"+(i+2)).dataset
 [0,1,2,3].forEach(i=>$("j"+i).onchange=e=>{S.jack[i]=e.target.value;send({t:"jack",i,v:S.jack[i]});cables()});
 $("jset").onclick=()=>{hush();setup=(setup+1)%5;$("jset").setAttribute("aria-pressed",setup>0);show()};
 $("trig").onclick=()=>$("rec").click();
-$("rec").onclick=()=>{flash=mute="";send({t:"rec"})};
-let hold=0;const down=()=>{if(!hold)hold=performance.now()},up=()=>hold=0,cb=$("clear");
+$("rec").onclick=()=>{flash=mute="";hand=Math.max(hand,0);send({t:"rec"})};
+let hold=0;const down=()=>{hand=Math.max(hand,0);if(!hold)hold=performance.now()},up=()=>{hand=Math.max(hand,0);hold=0},cb=$("clear");
 cb.addEventListener("pointerdown",down);["pointerup","pointerleave","pointercancel","blur","keyup"].forEach(k=>cb.addEventListener(k,up));cb.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();down()}});
 
 $("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("inname").textContent="Reading "+f.name;
@@ -328,7 +328,13 @@ const dot=(x,y,v=1)=>{x|=0;y|=0;if(x>=0&&y>=0&&x<128&&y<64)px[y*128+x]=v};
 const box=(x,y,w,h,v=1)=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)dot(x+i,y+j,v)};
 const flip=(x,y,w,h)=>{for(let j=y;j<y+h;j++)for(let i=Math.max(0,x);i<Math.min(128,x+w);i++)px[j*128+i]^=1};
 const text=(s,x,y,k=1)=>{for(const c of s){const q=(c.charCodeAt(0)-32)*16;for(let r=0;r<8;r++){const b=parseInt(FONT.substr(q+r*2,2),16);for(let i=0;i<6;i++)if(b&(32>>i))box(x+i*k,y+r*k,k,k)}x+=6*k}};
-function draw(){const v=view,now=performance.now(),WW=128;px.fill(0);
+function paint(){
+ for(let i=0;i<px.length;i++){const o=i*4,on=px[i];img.data[o]=on?191:5;img.data[o+1]=on?230:8;img.data[o+2]=on?255:12;img.data[o+3]=255}
+ cs.forEach(c=>c.putImageData(img,0,0))}
+let began=-1;
+function draw(){const v=view,now=performance.now(),WW=128;px.fill(0);if(began<0)began=now;
+ // Which firmware this is, and four heads setting off. Any touch ends it.
+ if(now-began<1500&&hand<0){text("FOREHEAD",16,14,2);for(let i=0;i<4;i++)box(0,40+i*6,WW*Math.min(1,(now-began)/(500+200*i)),3);paint();return}
  const held=hold?Math.min(1,(now-hold)/1000):0,msg=held>.15?(setup?"RESET":"CLEAR"):now-flashT<1200&&flash?flash:v.note===mute?"":v.note,L=v.total/RATE;
  if(msg)text(msg,0,0);else if(v.rec)text(v.left<=30?"RECORDING  "+Math.ceil(v.left)+"S LEFT":"RECORDING",0,0);else if(v.waiting)text("WAITING FOR SOUND",0,0);else if(!v.total)text(S.on?"EMPTY  THRESHOLD":"EMPTY",0,0);
  else{const all=waiters(now),w=now-hand>1500?all:[];text(w.length?"WAIT "+w.join(" "):MODES[mode]+" "+(touched+1),1,0);const t=w.length?"FOR TRIG":word(touched);text(t,127-t.length*6,0);flip(0,0,128,8)}
@@ -352,8 +358,7 @@ function draw(){const v=view,now=performance.now(),WW=128;px.fill(0);
   else S.set.forEach((q,i)=>{const x=i*32,a=Math.abs(q.amt)<.02?0:q.amt,mid=t=>x+Math.floor((31-t.length*6)/2)+1,w=SAY[q.to];if(q.to==="oct"||q.to==="trig"){text(String(i+1),mid("1"),11);text(w,mid(w),22);const n=q.to==="oct"?"1V":"ONCE";text(n,mid(n),52);if(S.jack[i]!=="off")box(x+15+Math.round(v.sig[i]*14)-1,33,3,13);else for(let k=1;k<31;k+=3)dot(x+k,39);return}const n=(a>0?"+":"")+Math.round(a*100);
   text(String(i+1),mid("1"),11);text(w,mid(w),22);for(let k=1;k<31;k+=3)dot(x+k,39);box(x+15,34,1,11);const l=Math.round(a*14);if(l)box(l>0?x+15:x+15+l,36,Math.abs(l)+1,7);
   if(a&&S.jack[i]!=="off")box(x+15+Math.round(v.sig[i]*a*14)-1,33,3,13);text(n,mid(n),52)})}
- for(let i=0;i<px.length;i++){const o=i*4,on=px[i];img.data[o]=on?191:5;img.data[o+1]=on?230:8;img.data[o+2]=on?255:12;img.data[o+3]=255}
- cs.forEach(c=>c.putImageData(img,0,0))}
+ paint()}
 let last=performance.now();const dl=new Float32Array(4800),dr=new Float32Array(4800);
 const frame=t=>{focus(performance.now(),clamp(t-last,0,60));if(hold&&t-hold>1000){hold=0;if(setup>2){const q=setup-3;S.fx[q]=fresh()[q];S.h.forEach((h,i)=>{h[AMT[q]]=0;win(i)});tellFx();say(["COLOUR","SPACE"][q]+" RESET");show()}else if(setup===2){S.h.forEach((h,i)=>{h.pan=OUTS[i];win(i)});keep();say("OUTPUTS RESET");show()}else if(setup){S.set.forEach((q,i)=>{q.amt=.15;q.to="pos";use(i)});keep();say("JACKS RESET");show()}else send({t:"clear"})}
  if(eng){if(!ctx)eng.process(dl,dr,clamp(Math.floor((t-last)*48),0,4800));take(eng.view())}last=t;draw();requestAnimationFrame(frame)};

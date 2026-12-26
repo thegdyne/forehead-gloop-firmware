@@ -1,5 +1,5 @@
 // Plays what play.mjs did through the C++, and compares every sample and every dot.
-#include "../../core/Panel.h"
+#include "../Panel.h"
 #include <vector>
 
 int main (int argc, char** argv)

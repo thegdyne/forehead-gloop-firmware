@@ -1,5 +1,5 @@
 // core/Effects.h for the browser. build-effects.sh compiles it and puts it in index.html.
-#include "../core/Effects.h"
+#include "../Effects.h"
 #define EXPORT(name) __attribute__ ((export_name (name)))
 namespace
 {

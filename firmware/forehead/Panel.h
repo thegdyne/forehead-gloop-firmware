@@ -1,16 +1,19 @@
 // The controls and the screen: what every knob and button does, and every dot that is drawn.
 // Hand it turns, clicks and presses, call tick() then draw() about 30 to 100 times a second.
 #pragma once
-#include "Letters.h"
+#include "../../runr/Screen.h"
 #include "Looper.h"
 #include <cstdio>
 
 namespace forehead
 {
-class Panel
+class Panel : private runr::Screen
 {
 public:
-    static constexpr int W = 128, H = 64;
+    using Screen::H;
+    using Screen::W;
+
+    static constexpr const char* kName = "FOREHEAD";
 
     struct Settings // remembered when the power is off
     {
@@ -173,9 +176,10 @@ public:
     {
         flash[0] = 0;
         mute = "";
+        hand = std::max (hand, 0.);
         send (Command::rec);
     }
-    void clear (bool down, double ms) { clearSince = ! down ? -1 : clearSince < 0 ? ms : clearSince; }
+    void clear (bool down, double ms) { hand = std::max (hand, 0.); clearSince = ! down ? -1 : clearSince < 0 ? ms : clearSince; }
     void setup (double ms)
     {
         hush (ms);
@@ -290,7 +294,14 @@ public:
         double from = zoomFrom, span = zoomSpan;
         looper.waveform (now, zoomed, from, span, bins, W);
 
-        std::memset (dots, 0, sizeof (dots));
+        wipe();
+        if (began < 0) began = ms;
+        if (ms - began < 1500 && hand < 0) // which firmware this is, and four heads setting off. Any touch ends it
+        {
+            large (kName, 14);
+            for (int i = 0; i < kHeads; ++i) box (0, 40 + i * 6, W * std::min (1., (ms - began) / (500. + 200 * i)), 3);
+            return dots;
+        }
         const double held = clearSince < 0 ? 0 : std::min (1., (ms - clearSince) / 1000);
         const char* message = held > .15 ? (page ? "RESET" : "CLEAR") : ms - flashAt < 1200 && *flash ? flash : ! std::strcmp (now.note, mute) ? "" : now.note;
         const bool showing = ! *message && ! now.rec && now.total > 0;
@@ -497,31 +508,6 @@ private:
     }
 
     // ---- drawing
-    void dot (int x, int y, int v = 1) { if (x >= 0 && y >= 0 && x < W && y < H) dots[y * W + x] = (uint8_t) v; }
-    void box (double x, double y, double w, double h, int v = 1)
-    {
-        for (int j = 0; j < h; ++j)
-            for (int i = 0; i < w; ++i) dot ((int) (x + i), (int) (y + j), v);
-    }
-    void flip (int x, int y, int w, int h)
-    {
-        for (int j = y; j < y + h; ++j)
-            for (int i = std::max (0, x); i < std::min (W, x + w); ++i) dots[j * W + i] ^= 1;
-    }
-    void text (const char* s, int x, int y, int big = 1)
-    {
-        for (; *s; ++s, x += 6 * big)
-        {
-            const int c = *s - 32;
-            if (c < 0 || c >= (int) (sizeof (kLetters) / 8)) continue;
-            for (int r = 0; r < 8; ++r)
-                for (int i = 0; i < 6; ++i)
-                    if (kLetters[c][r] & (32 >> i)) box (x + i * big, y + r * big, big, big);
-        }
-    }
-    void right (const char* s, int y) { text (s, 127 - (int) std::strlen (s) * 6, y); }
-    void middle (const char* s, int column, int y) { text (s, column * 32 + (int) std::floor ((31 - (int) std::strlen (s) * 6) / 2.) + 1, y); }
-    void large (const char* s) { text (s, (int) std::floor ((W - (int) std::strlen (s) * 12) / 2.), 47, 2); }
     static int nearest (double v) { return (int) std::floor (v + .5); }
     static void time (double s, char* o, size_t n)
     {
@@ -585,7 +571,7 @@ private:
                 if (m > x) box (x, 23, 1, 11, 0);
                 std::snprintf (t, sizeof (t), "%dDB", decibels);
             }
-            large (useThreshold ? t : "MANUAL");
+            large (useThreshold ? t : "MANUAL", 47);
         }
         else if (now.rec)
         {
@@ -595,7 +581,7 @@ private:
                 box (i, 25 - a, 2, 2 * a + 1);
             }
             time (seconds, t, sizeof (t));
-            large (t);
+            large (t, 47);
         }
         else drawLoop (from, span);
     }
@@ -762,13 +748,12 @@ private:
     Effect effect[2] = {};
     struct { double last = -1e9, base = 0; int stopped = 0; bool trimming = false; } edge[kHeads];
     struct { int i = -1, want = -1; double span = 0, k = 0, from = 0, drift = 0, at = -1e9, fast = -1e9; } lens;
-    double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, useAt[kHeads] = { -1, -1, -1, -1 }, since[kHeads] = {}, hand = -1e9, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1;
+    double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, useAt[kHeads] = { -1, -1, -1, -1 }, since[kHeads] = {}, hand = -1e9, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1, began = -1;
     float vol[kHeads] = {}, bins[W] = {};
     bool oweHead[kHeads] = {}, oweVolume[kHeads] = {}, oweEffect[2] = {}, waits[kHeads] = {}, inUse[kHeads] = {};
     bool useThreshold = false, zoomed = false, changed = false;
     int rate = 48000, decibels = -36, step = 0, page = 0, touched = 0, made = 0;
     char flash[32] = "";
     const char* mute = "";
-    uint8_t dots[W * H] = {};
 };
 } // namespace forehead
