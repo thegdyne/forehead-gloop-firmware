@@ -48,6 +48,21 @@ enum Do : u16
 #undef X
     kDos
 };
+} // namespace board
+
+#ifdef CHIP_COST // only for the load check
+ #include "Cost.h"
+ #define CHIP_STEP { cost.step (o->what == WHEN ? o->then : o->what, HERE); }
+ #define CHIP_WENT cost.went();
+ #define CHIP_TOUCH(address, writes) cost.touch (address, writes);
+#else
+ #define CHIP_STEP
+ #define CHIP_WENT
+ #define CHIP_TOUCH(address, writes)
+#endif
+
+namespace board
+{
 
 class Chip
 {
@@ -98,12 +113,14 @@ public:
 
     template <typename T> T read (u32 a)
     {
+        CHIP_TOUCH (a, false)
         const auto& m = map[a >> 24];
         if (m.p) { T t; std::memcpy (&t, m.p + (a & m.mask), sizeof (T)); return t; }
         return (T) bus.read (a, sizeof (T));
     }
     template <typename T> void write (u32 a, T t)
     {
+        CHIP_TOUCH (a, true)
         const auto& m = map[a >> 24];
         if (m.p) std::memcpy (m.p + (a & m.mask), &t, sizeof (T));
         else bus.write (a, (u32) t, sizeof (T));

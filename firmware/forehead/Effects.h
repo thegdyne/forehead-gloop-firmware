@@ -36,10 +36,6 @@ public:
     {
         heat.set (amounts[heating]);
         heat.prepare (rate);
-#ifdef COMPARE_HEAT
-        oldHeat.set (amounts[heating]);
-        oldHeat.prepare (rate);
-#endif
         crush.prepare (rate);
         crush.set (crushHz (amounts[crushing]));
         for (int k = lowPass; k < count; ++k)
@@ -57,13 +53,7 @@ public:
         amount = std::clamp (amount, 0., 1.);
         if (amount == amounts[type]) return;
         amounts[type] = amount;
-        if (type == heating)
-        {
-            heat.set (amount);
-#ifdef COMPARE_HEAT
-            oldHeat.set (amount);
-#endif
-        }
+        if (type == heating) heat.set (amount);
         else if (type == crushing) crush.set (crushHz (amount));
         else filter[type - lowPass].set (amount);
     }
@@ -87,11 +77,7 @@ public:
                 if (share[t] <= 0) continue;
                 float a[heads];
                 for (int k = 0; k < heads; ++k) a[k] = in[k];
-                if (t == heating)
-#ifdef COMPARE_HEAT
-                    if (old) oldHeat.tick (a, heads, used); else
-#endif
-                    heat.tick (a, heads, used);
+                if (t == heating) heat.tick (a, heads, used);
                 else if (t == crushing) crush.tick (a, heads, used);
                 else filter[t - lowPass].tick (a, used);
                 for (int k = 0; k < heads; ++k) sum[k] += a[k] * share[t];
@@ -102,13 +88,6 @@ public:
     }
 
 private:
-#ifdef COMPARE_HEAT // for the sketch, until one is picked
-public:
-    void compare (bool o) { old = o; }
-private:
-    OldHeat oldHeat;
-    bool old = false;
-#endif
     Heat heat;
     Crush crush;
     Filter filter[3];

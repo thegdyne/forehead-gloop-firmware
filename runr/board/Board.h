@@ -307,7 +307,13 @@ private:
         if (end) soundAt = 0;
         reached (soundIn, end);
         reached (soundOut, end);
+#ifdef CHIP_COST
+        const u64 was = cost.spent;
+#endif
         interrupts();
+#ifdef CHIP_COST
+        cost.most = std::max (cost.most, cost.spent - was);
+#endif
     }
 
     // ---- time

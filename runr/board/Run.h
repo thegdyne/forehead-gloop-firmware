@@ -23,10 +23,10 @@ inline bool Chip::run (i64 enough)
     u32 to = r[15];
 
 #define GO goto *way[o->what]
-#define NEXT { o += o->len; GO; }
+#define NEXT { CHIP_STEP o += o->len; GO; }
 #define HERE (kFlash + (u32) (o - base) * 2)
 #define AFTER (HERE + o->len * 2u)
-#define JUMP(address) { to = (address); left -= o - from + 1; goto arrive; }
+#define JUMP(address) { CHIP_STEP CHIP_WENT to = (address); left -= o - from + 1; goto arrive; }
 #define D r[o->d]
 #define N r[o->n]
 #define M r[o->m]

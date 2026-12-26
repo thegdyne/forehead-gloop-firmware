@@ -221,6 +221,8 @@ public:
         for (auto& l : lines)
             l.clear();
         phase = 0.0;
+        untilDrift = 0;
+        drifting = false;
     }
     bool wipe (std::size_t& room) noexcept
     {
@@ -233,13 +235,25 @@ public:
     {
         if (amount <= 0.0f)
             return x;
-        phase += 6.283185307179586 * 0.13 / rate;
-        if (phase > 6.283185307179586)
-            phase -= 6.283185307179586;
+        if (untilDrift == 0) // each drift takes nearly eight seconds to go round, so it is worked out every so often, with a straight line between
+        {
+            untilDrift = driftEvery;
+            const auto where = [&] (std::size_t i) { return seconds[i] * rate + 0.0015 * rate * std::sin (phase + 1.7 * static_cast<double> (i)); };
+            if (! drifting)
+                for (std::size_t i = 0; i < count; ++i)
+                    ago[i] = where (i);
+            drifting = true;
+            phase += 6.283185307179586 * 0.13 / rate * driftEvery;
+            if (phase > 6.283185307179586)
+                phase -= 6.283185307179586;
+            for (std::size_t i = 0; i < count; ++i)
+                by[i] = (where (i) - ago[i]) / driftEvery;
+        }
+        --untilDrift;
         for (std::size_t i = 0; i < count; ++i)
         {
-            const auto drift = 0.0015 * rate * std::sin (phase + 1.7 * static_cast<double> (i));
-            const auto delayed = lines[i].read (seconds[i] * rate + drift);
+            ago[i] += by[i];
+            const auto delayed = lines[i].read (ago[i]);
             const auto v = x + amount * delayed;
             lines[i].write (v);
             x = delayed - amount * v;
@@ -250,7 +264,11 @@ public:
 private:
     static constexpr std::size_t count = 6;
     static constexpr std::array<double, count> seconds { 0.0253, 0.0391, 0.0547, 0.0743, 0.1013, 0.1389 };
+    static constexpr int driftEvery = 32;
     double rate = 48000.0, phase = 0.0;
+    std::array<double, count> ago {}, by {};
+    int untilDrift = 0;
+    bool drifting = false;
     std::array<Line, count> lines;
 };
 
@@ -383,6 +401,7 @@ public:
         {
             input[i].prepare (static_cast<std::size_t> (inputLength[i] * rate / paperRate) + 8);
             inputSide[i].prepare (static_cast<std::size_t> (inputLength[i] * rate / paperRate) + 8);
+            inputWhole[i] = std::round (inputLength[i] * rate / paperRate);
         }
         for (std::size_t i = 0; i < parts; ++i)
         {
@@ -532,7 +551,7 @@ public:
         bandwidth += bw * ((hold ? 0.0f : in) - bandwidth);
         auto x = bandwidth + flip;
         for (std::size_t i = 0; i < 4; ++i)
-            x = allpass (input[i], x, std::round (inputLength[i] * rate / paperRate), inputGain[i]);
+            x = allpass (input[i], x, inputWhole[i], inputGain[i]);
         diffused = x;
         auto feedA = x + outB, feedB = x + outA;
         diffusedSide = 0.0f;
@@ -541,7 +560,7 @@ public:
             bandwidthSide += bw * ((hold ? 0.0f : side) - bandwidthSide);
             auto y = bandwidthSide;
             for (std::size_t i = 0; i < 4; ++i)
-                y = allpass (inputSide[i], y, std::round (inputLength[i] * rate / paperRate), inputGain[i]);
+                y = allpass (inputSide[i], y, inputWhole[i], inputGain[i]);
             if (std::abs (bandwidthSide) < 1e-20f)
                 bandwidthSide = 0.0f;
             diffusedSide = y;
@@ -667,6 +686,7 @@ private:
     }
 
     static constexpr std::size_t parts = 5, taps = 14;
+    std::array<double, 4> inputWhole {};
     static constexpr std::array<double, 4> inputLength { 142.0, 107.0, 379.0, 277.0 };
     static constexpr std::array<float, 4> inputGainFull { 0.75f, 0.75f, 0.625f, 0.625f };
     // The paper's halves, with one more allpass (the fourth) in each.

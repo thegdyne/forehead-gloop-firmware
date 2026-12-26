@@ -28,9 +28,24 @@ alignas (32) uint8_t quick[kQuick];               // small and fast
 size_t storeUsed = 0, quickUsed = 0;
 volatile bool full = false;
 
+// The chip keeps what it used last close by, in 4 KB, four deep. Delay lines all move along together, so if they began at matching places
+// they would all want the same spot there, and push each other out. So each begins a little further along than the last.
+size_t apart (const uint8_t* next)
+{
+    static size_t begins = 0;
+    begins = (begins + 224) & 4095;
+    return (begins - reinterpret_cast<size_t> (next)) & 4095;
+}
+
 void* hand (size_t bytes)
 {
     bytes = (bytes + 31) & ~(size_t) 31;
+    if (bytes >= 1024)
+    {
+        const size_t a = apart (quick + quickUsed), b = apart (store + storeUsed);
+        if (bytes <= (64u << 10) && quickUsed + a + bytes <= kQuick) quickUsed += a;
+        else if (storeUsed + b + bytes <= kStore) storeUsed += b;
+    }
     if (bytes <= (64u << 10) && quickUsed + bytes <= kQuick)
     {
         quickUsed += bytes;
