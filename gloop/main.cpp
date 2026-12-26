@@ -1,6 +1,7 @@
 // A firmware on the real module: this is what stands between runr::Firmware and the Gloop. The same firmware runs in Runr.
 // The board is a Daisy Seed. The pin numbers are from the list Cutlasses publish in github.com/cutlasses/GloopTest.
-// It never writes to the board's storage, where the original keeps its settings and calibration.
+// What a firmware asks to have kept goes in the last 4 KB of the board's 8 MB of storage. The original keeps its settings and
+// calibration in the first 8 KB, and nothing here writes there.
 //
 // Hold Setup while it starts to see how hard the processor is working, in the bottom corner: the most in the last second, and the
 // most since it started, in per cent of the time there is. Over 100 is a gap in the sound.
@@ -151,6 +152,53 @@ private:
     SSD130x4WireSpiTransport wire;
     uint8_t rows[8][runr::kAcross] = {};
 };
+// ---- what is kept when the power is off. A few seconds after it last changed, so turning a knob doesn't wear the storage out
+class Kept
+{
+public:
+    void load()
+    {
+        const auto* there = reinterpret_cast<const char*> (0x90000000 + kAt);
+        if (std::memcmp (there, mark, sizeof (mark)) || there[sizeof (text) - 1]) return;
+        std::memcpy (text, there, sizeof (text));
+        if (const char* name = text + sizeof (mark); ! std::strcmp (name, TheFirmware::name)) firmware->load (name + std::strlen (name) + 1);
+    }
+    void look (uint32_t now) // twice a second
+    {
+        if (now - last < 500) return;
+        last = now;
+        char next[sizeof (text)] = {};
+        std::memcpy (next, mark, sizeof (mark));
+        const size_t from = sizeof (mark) + std::strlen (TheFirmware::name) + 1;
+        std::strcpy (next + sizeof (mark), TheFirmware::name);
+        firmware->save (next + from, sizeof (next) - from - 1);
+        if (! known) // as it starts
+        {
+            std::memcpy (text, next, sizeof (text));
+            known = true;
+        }
+        if (! std::memcmp (next, text, sizeof (text))) return;
+        if (std::memcmp (next, seen, sizeof (seen)))
+        {
+            std::memcpy (seen, next, sizeof (seen));
+            since = now;
+        }
+        else if (now - since >= 2000)
+        {
+            std::memcpy (text, next, sizeof (text));
+            seed_.qspi.EraseSector (kAt);
+            seed_.qspi.Write (kAt, sizeof (text), reinterpret_cast<uint8_t*> (text));
+        }
+    }
+
+private:
+    static constexpr uint32_t kAt = (8u << 20) - 4096;
+    static constexpr char mark[8] = "RUNR 1 ";
+    alignas (32) char text[512] = {}, seen[512] = {};
+    uint32_t last = 0, since = 0;
+    bool known = false;
+};
+Kept kept;
 Glass glass;
 runr::Screen words;
 
@@ -192,6 +240,7 @@ int main()
     std::memset (store, 0, sizeof (store));
     std::memset (place, 0, sizeof (place));
     firmware = new (place) TheFirmware;
+    kept.load();
     auto* recording = static_cast<float*> (hand (firmware->floatsNeeded (kRate) * sizeof (float)));
     firmware->begin (kRate, recording, System::GetTick() ^ (uint32_t) seed_.adc.GetMux (0, 1) << 16);
 
@@ -238,6 +287,7 @@ int main()
             else firmware->setup (is, ms);
         }
         firmware->tick (ms);
+        kept.look (now);
         const auto lights = firmware->lights();
         for (int i = 0; i < runr::kColumns; ++i) lamps[i].Write (lights.column[i]);
 

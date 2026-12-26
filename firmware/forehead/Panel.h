@@ -442,7 +442,7 @@ private:
         oweJack[i] = ! looper.send (c);
     }
     static int around (int v, int n) { return (v % n + n) % n; }
-    static bool plain (Target t) { return t == Target::volts || t == Target::trigger; } // it has no amount to set
+    static bool plain (Target t) { return t == Target::volts || t == Target::direction || t == Target::trigger; } // it has no amount to set
     double amountOf (int j) const { return std::fabs (kept.amount[j]) < .02 ? 0 : kept.amount[j]; }
     bool worked (int i, Target a, Target b, bool moving) const // is a jack doing one of these to that head?
     {
@@ -724,10 +724,10 @@ private:
         }
     }
 
-    static constexpr const char* jobNames[] = { "POS", "SIZE", "PITCH", "V/OCT", "VOL", "PAN", "TRIG", "C.AMT", "C.SET", "S.AMT", "S.SET" };
-    static constexpr const char* jobWords[] = { "POSITION", "SIZE", "PITCH", "1V PER OCTAVE", "VOLUME", "PANNING", "TRIGGER", "COLOUR AMOUNT", "COLOUR SETTING", "SPACE AMOUNT", "SPACE SETTING" };
+    static constexpr const char* jobNames[] = { "POS", "SIZE", "PITCH", "V/OCT", "DIR", "VOL", "PAN", "TRIG", "C.AMT", "C.SET", "S.AMT", "S.SET" };
+    static constexpr const char* jobWords[] = { "POSITION", "SIZE", "PITCH", "1V PER OCTAVE", "DIRECTION", "VOLUME", "PANNING", "TRIGGER", "COLOUR AMOUNT", "COLOUR SETTING", "SPACE AMOUNT", "SPACE SETTING" };
     // Where each job starts, with 5 volts in the jack: POS moves by 15% of the loop, SIZE doubles, PITCH goes up an octave, PAN goes from the middle to B
-    static constexpr double starts[] = { .15, .25, .5, .15, .5, .5, .15, .5, .25, .5, .25 };
+    static constexpr double starts[] = { .15, .25, .5, .15, .15, .5, .5, .15, .5, .25, .5, .25 };
 
     // All four jacks, with the one being changed lit, and that one in words underneath
     void drawJacks (bool message)
@@ -747,7 +747,7 @@ private:
             middle (jobNames[(int) kept.to[j]], 1, y);
             std::snprintf (t, sizeof (t), all (j) ? "ALL" : "%d", kept.aim[j] + 1);
             middle (t, 2, y);
-            std::snprintf (t, sizeof (t), kept.to[j] == Target::volts ? "1V" : kept.to[j] == Target::trigger ? "ONCE" : much > 0 ? "+%d" : "%d", much);
+            std::snprintf (t, sizeof (t), kept.to[j] == Target::volts ? "1V" : kept.to[j] == Target::direction ? "GATE" : kept.to[j] == Target::trigger ? "ONCE" : much > 0 ? "+%d" : "%d", much);
             middle (t, 3, y);
             if (j == lit) flip (0, y - 1, W, 9);
         }

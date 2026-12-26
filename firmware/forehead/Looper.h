@@ -11,7 +11,7 @@
 namespace forehead
 {
 constexpr int kHeads = 4;
-enum class Target : uint8_t { pos, size, pitch, volts, vol, pan, trigger, colour, colourSetting, space, spaceSetting, count }; // what a jack can do for its head
+enum class Target : uint8_t { pos, size, pitch, volts, direction, vol, pan, trigger, colour, colourSetting, space, spaceSetting, count }; // what a jack can do for its head
 constexpr float kFullVolts = 5; // what a jack's 1 stands for
 
 struct HeadSet // what the controls ask of a head
@@ -193,7 +193,7 @@ private:
         float vol = 0, gain = 0, g = 0, l = 1, r = 1, toL = 1, toR = 1;
         float colour = 0, coloured = 0, toSpace = 0, sent = 0, toDry = 1, dry = 1; // what each goes to, and where it is
         bool on = false, active = false, leaving = false, whole = true, flat = false, ask = false, cut = false;
-        bool held = false, once = false; // its Position is turning; it plays once for each trigger
+        bool held = false, once = false, back = false; // its Position is turning; it plays once for each trigger
         double at = 0, was = 0, start = 0, end = 0, step = 1, way = 1, heldStart = 0, heldEnd = 0;
         int fade = 1, fading = 0, fadeLength = 1;
     };
@@ -405,7 +405,7 @@ private:
         h.at = to;
         h.flat = h.whole; // the fade keeps the shape it started with
     }
-    static double first (const Head& h) { return h.set.back ? h.end - 1 : h.start; }
+    static double first (const Head& h) { return h.back ? h.end - 1 : h.start; }
     static bool reaches (const JackSet& d, int i) { return d.head == i || d.head == kHeads; }
     bool triggered (int i) const // a jack plays it, once for each trigger. The others loop
     {
@@ -433,18 +433,21 @@ private:
     void gates()
     {
         const double by = kEvery / (.03 * rate);
-        bool fire[kHeads] = {};
+        bool fire[kHeads] = {}, other[kHeads] = {}; // other: a jack that is high turns it the other way
         for (int j = 0; j < kHeads; ++j)
         {
             const bool up = jack[j] > (high[j] ? .2f : .4f); // up at 2 volts, down again at 1
             if (up && ! high[j] && does[j].to == Target::trigger)
                 for (int i = 0; i < kHeads; ++i) fire[i] = fire[i] || reaches (does[j], i);
+            if (up && does[j].to == Target::direction)
+                for (int i = 0; i < kHeads; ++i) other[i] = other[i] || reaches (does[j], i);
             high[j] = up;
         }
         for (int i = 0; i < kHeads; ++i)
         {
             auto& h = heads[i];
-            const double to = h.set.back ? -1 : 1;
+            h.back = h.set.back != other[i];
+            const double to = h.back ? -1 : 1;
             h.way = to > h.way ? std::min (to, h.way + by) : std::max (to, h.way - by);
             const bool once = single || triggered (i), playing = len && h.on;
             if (h.once && ! once && playing && ! h.active) h.ask = true;
