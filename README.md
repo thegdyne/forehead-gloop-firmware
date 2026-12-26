@@ -1,28 +1,41 @@
-# ForeHead Gloop Firmware
+# Gloop Firmware Runr, and ForeHead
 
-Looper firmware for the Gloop, the Eurorack module by Cutlasses, and a way to make your own.
+A way to make your own firmware for the Gloop, the Eurorack looper by Cutlasses, and one made with it.
 
-**In development. It has not run on a real Gloop yet, so there is nothing to install.** Unofficial: not made or supported by Cutlasses.
+- **Runr** is a Gloop in your DAW: the knobs, lights, screen and sound, and nothing about what they do. Drop a firmware file on it and it runs.
+- **ForeHead** is the firmware it comes with: one recording, four heads, everything on one screen.
 
-## The way of working
+**In development. Nothing here has run on a real Gloop yet, so there is nothing to install on one.** Unofficial: not made or supported by Cutlasses.
 
-1. **Browser.** Sketch it as one HTML page with the Gloop's knobs, buttons and screen. Changing it takes minutes, and nothing needs installing.
-2. **Plugin.** When it feels right, the same thing goes into a DAW, to play on real sound with a real controller.
-3. **Module.** The code the plugin runs goes onto the Gloop.
+## Make a firmware
 
-The looper, the controls and the screen are written once in C++, in `core`, and the plugin and the module both use them.
+```bash
+cp -r firmware/example firmware/mine
+scripts/make-firmware.sh mine
+```
+
+Change `firmware/mine/TheFirmware.h`, make it again, and drop `build/firmware/mine.runr` on Runr. Making takes seconds and needs only a C++ compiler:
+Runr itself never has to be built again. The example is four tones, in one short file.
+
+[`runr/Firmware.h`](runr/Firmware.h) is the whole of what a firmware must do: sound in and out, what each knob and button does, the 128 x 64 screen, the lights.
+
+A `.runr` file is code that runs on your computer, like a plugin. Only open ones from people you trust. It runs on the kind of computer it was made on.
+
+ForeHead was sketched in the browser first, where a change takes minutes. That works well, and nothing here depends on it.
 
 ## What is here
 
 | | |
 |---|---|
-| `sketch/index.html` | The looper to play with. Download it and open it in a browser |
-| `core/` | The same looper in C++: no libraries, and it asks for no memory while it runs |
-| `tests/match/` | Plays both the same way and compares every sample and every dot |
-| `plugin/` | A DAW plugin round `core`: AU, VST3 and an app of its own. The module's panel, and its screen again, bigger |
-| module | Next |
+| `runr/` | What a firmware is, letters and shapes for the screen, and the feel of a real knob |
+| `firmware/example/` | The smallest one. Copy it |
+| `firmware/forehead/` | ForeHead in C++. No libraries, and it asks for no memory while it runs |
+| `firmware/forehead/sketch/index.html` | ForeHead to play with. Download it and open it in a browser |
+| `firmware/forehead/match/` | Plays both the same way and compares every sample and every dot |
+| `plugin/` | Runr: AU, VST3 and an app of its own |
+| module | Next: the same folder made into a `.bin` for the Gloop |
 
-## The looper
+## ForeHead
 
 One recording, four heads, everything on one screen. Each column of the panel is one head: a knob, a light and a volume.
 
@@ -34,7 +47,7 @@ One recording, four heads, everything on one screen. Each column of the panel is
 
 It plays the loop and nothing else: no live sound passes through.
 
-## Build the plugin
+## Build Runr
 
 On a Mac, with Xcode's command line tools and cmake:
 
@@ -42,8 +55,8 @@ On a Mac, with Xcode's command line tools and cmake:
 scripts/build-mac.sh
 ```
 
-It checks everything, installs the AU and VST3, and runs auval. **In Logic,** make a software instrument track, choose AU MIDI-controlled
-Effects, Rumination Lab, ForeHead Gloop, and pick what to record in the plugin window's Side Chain menu. That way it hears a controller as well.
+It makes the firmware files, checks everything, installs the AU and VST3, and runs auval. **In Logic,** make a software instrument track, choose AU MIDI-controlled
+Effects, Rumination Lab, Gloop Firmware RUNR, and pick what to record in the plugin window's Side Chain menu. That way it hears a controller as well.
 
 Elsewhere: `cmake -S plugin -B build && cmake --build build`. Not tried yet on Linux or Windows.
 
@@ -51,24 +64,24 @@ A DAW has no control voltages, so each jack has a test signal to stand in for on
 
 | | |
 |---|---|
-| Silver knobs | CC 21 to 24, relative: 1 is a step clockwise, 127 a step back |
+| Encoders | CC 21 to 24, relative: 1 is a step clockwise, 127 a step back |
 | Pressing them | CC 111 to 114 |
-| White pots | CC 51 to 54 |
+| Pots | CC 51 to 54 |
 | Record, and the Rec jack | CC 81 |
-| Clear | CC 82, held for a second |
-| Jacks, Outs, FX | CC 83 |
+| Clear | CC 82 |
+| Setup, the small button | CC 83 |
 
-## Check the C++ against the sketch
+## Check ForeHead against its sketch
 
 Needs node and a C++ compiler:
 
 ```bash
-tests/match/run.sh
+firmware/forehead/match/run.sh
 ```
 
 ## Changing the effects
 
-`core/Effects.h` puts together the blocks in `core/library`, which come from [open-starter](https://github.com/thegdyne/open-starter), and Tape Echo, Heat and Crush, grown from [Noise Engine](https://github.com/thegdyne/noise-engine). The browser runs the same file, compiled: after a change, `sketch/build-effects.sh` puts it in the page (needs Zig).
+`firmware/forehead/Effects.h` puts together the blocks in `library`, which come from [open-starter](https://github.com/thegdyne/open-starter), and Tape Echo, Heat and Crush, grown from [Noise Engine](https://github.com/thegdyne/noise-engine). The browser runs the same file, compiled: after a change, `firmware/forehead/sketch/build-effects.sh` puts it in the page (needs Zig).
 
 ## Licence
 

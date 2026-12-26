@@ -1,10 +1,13 @@
 // Plays the whole plugin as a DAW and a controller would, faster than real time, and says what is wrong.
 #include "../Editor.h"
+#include "TheFirmware.h"
 #include <iostream>
 
 int main (int argc, char** argv)
 {
     const juce::ScopedJuceInitialiser_GUI gui;
+    const juce::TemporaryFile shelfFolder;
+    shelf::elsewhere = shelfFolder.getFile();
     auto plugin = std::make_unique<Processor>();
     constexpr int block = 480;
     double ms = 1e9; // a clock of its own
@@ -35,9 +38,10 @@ int main (int argc, char** argv)
         return h;
     };
     const auto press = [&] (int number) { send (number, 127); play (.05, false); send (number, 0); play (.3, false); };
+    const auto inside = [&] (auto&& f) { plugin->with ([&] (auto& firmware) { f (static_cast<TheFirmware&> (firmware).inside()); }); };
     forehead::HeadSet two;
     int step = 0;
-    const auto look = [&] { plugin->with ([&] (auto& p) { two = p.headSet (1); step = p.stepNow(); }); };
+    const auto look = [&] { inside ([&] (auto& p) { two = p.headSet (1); step = p.stepNow(); }); };
 
     plugin->setPlayConfigDetails (2, 2, 48000, block);
     plugin->prepareToPlay (48000, block);
@@ -50,11 +54,11 @@ int main (int argc, char** argv)
     press (cc::record);
     h = play (2, false);
     say (h.a > .05f && h.b > .05f, "the loop plays");
-    for (int i = 0; i < 4; ++i) send (cc::volume + i, i == 1 ? 64 : 0);
+    for (int i = 0; i < 4; ++i) send (cc::pot + i, i == 1 ? 64 : 0);
     play (.3, false);
     h = play (3, false);
     say (h.a > .05f && h.b < 1e-4f, "head 2 alone comes out of A only");
-    for (int i = 0; i < 4; ++i) send (cc::volume + i, i < 3 ? 64 : 0);
+    for (int i = 0; i < 4; ++i) send (cc::pot + i, i < 3 ? 64 : 0);
     play (.1, false);
 
     const auto channel = [&] (int n) { plugin->parameters.getParameter ("channel")->setValueNotifyingHost ((float) n / 16.f); };
@@ -86,7 +90,7 @@ int main (int argc, char** argv)
     const auto clicks = [&] (int number, int times) { for (int k = 0; k < times; ++k) press (number); };
     const auto spin = [&] (int number, int by, int times) { for (int k = 0; k < times; ++k) { send (number, by & 127); play (.03, false); } play (.3, false); };
     forehead::State now;
-    const auto see = [&] { play (.05, false); plugin->with ([&] (auto& p) { now = p.state(); }); return now.heads[1]; };
+    const auto see = [&] { play (.05, false); inside ([&] (auto& p) { now = p.state(); }); return now.heads[1]; };
     clicks (cc::press + 1, 2); // Size to Direction
     spin (cc::knob + 1, -6, 4);
     look();
@@ -96,7 +100,7 @@ int main (int argc, char** argv)
     spin (cc::knob + 1, 6, 4);
     press (cc::press + 1);
 
-    const auto jack = [&] (int n, int kind) { plugin->jacks[n]->setValueNotifyingHost ((float) kind / (float) (forehead::Signals::count - 1)); };
+    const auto jack = [&] (int n, int kind) { plugin->jacks[n]->setValueNotifyingHost ((float) kind / (float) (runr::Signals::count - 1)); };
     press (cc::setup);
     clicks (cc::press + 1, 5); // POS to TRIG
     play (4, false);
@@ -110,7 +114,7 @@ int main (int argc, char** argv)
     say (see().playing, "taken off TRIG, it loops again");
 
     clicks (cc::setup, 2); // Colour
-    for (int k = 0; k < 4; ++k) send (cc::volume + k, k == 1 ? 64 : 0);
+    for (int k = 0; k < 4; ++k) send (cc::pot + k, k == 1 ? 64 : 0);
     play (.5, false);
     const float dry = play (3, false).a;
     press (cc::press + 1);
@@ -118,7 +122,7 @@ int main (int argc, char** argv)
     clicks (cc::press + 1, 2);
     spin (cc::knob + 1, 40, 5);
     int kind = -1;
-    plugin->with ([&] (auto& p) { kind = p.effectNow (0); });
+    inside ([&] (auto& p) { kind = p.effectNow (0); });
     const float wet = play (3, false).a;
     say (kind == forehead::Colour::lowPass && wet < dry * .9f && wet > 0, "Low Pass takes the top off");
     send (cc::clear, 127);
@@ -128,7 +132,7 @@ int main (int argc, char** argv)
     h = play (3, false);
     say (std::abs (h.a - dry) < .15f * dry, "Clear on the Colour page takes the effect off and keeps the loop");
     clicks (cc::setup, 2);
-    for (int i = 0; i < 4; ++i) send (cc::volume + i, i < 3 ? 64 : 0);
+    for (int i = 0; i < 4; ++i) send (cc::pot + i, i < 3 ? 64 : 0);
     play (.3, false);
 
     std::unique_ptr<juce::AudioProcessorEditor> window (plugin->createEditor());
@@ -138,7 +142,7 @@ int main (int argc, char** argv)
         const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]);
         file.deleteFile();
         juce::FileOutputStream out (file);
-        juce::PNGImageFormat().writeImageToStream (window->createComponentSnapshot (window->getLocalBounds()), out);
+        juce::PNGImageFormat().writeImageToStream (window->createComponentSnapshot (window->getLocalBounds(), true, 2), out);
     }
     window.reset();
     say (true, "the window opens and closes");
@@ -154,8 +158,8 @@ int main (int argc, char** argv)
     again->setStateInformation (saved.getData(), (int) saved.getSize());
     again->prepareToPlay (48000, block);
     double pan = 9;
-    again->with ([&] (auto& p) { pan = p.settings().pan[0]; });
-    say (pan < -.99 && std::abs (again->volumes[3]->getValue()) < .01f && std::abs (again->volumes[0]->getValue() - .504f) < .01f, "a project keeps the outputs and the volumes");
+    again->with ([&] (auto& f) { pan = static_cast<TheFirmware&> (f).inside().settings().pan[0]; });
+    say (pan < -.99 && std::abs (again->pots[3]->getValue()) < .01f && std::abs (again->pots[0]->getValue() - .504f) < .01f, "a project keeps the outputs and the volumes");
     again.reset();
 
     send (cc::clear, 127);
@@ -178,6 +182,35 @@ int main (int argc, char** argv)
         h = play (1, false);
         say (h.a > .02f && h.a < 1.f, ("records and plays at " + juce::String (rate)).toRawUTF8());
     }
+
+    // the same firmware from a file, and another one
+    for (int i = 2; i < argc; ++i)
+    {
+        const auto dropped = juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]);
+        const auto why = plugin->drop (dropped);
+        say (why.isEmpty() && ! plugin->isBuiltIn(), ("opens " + dropped.getFileName() + " " + why).toRawUTF8());
+        for (int k = 0; k < 4; ++k) send (cc::pot + k, 64);
+        press (cc::record);
+        play (2, true);
+        press (cc::record);
+        h = play (2, false);
+        say (h.a > .02f && h.a < 1.5f, ("plays " + plugin->firmwareName()).toRawUTF8());
+        plugin->getStateInformation (saved);
+        auto other = std::make_unique<Processor>();
+        other->setStateInformation (saved.getData(), (int) saved.getSize());
+        say (other->firmwareName() == plugin->firmwareName() && ! other->isBuiltIn(), "a project opens with that firmware in it");
+    }
+    if (argc > 2)
+    {
+        const auto junk = juce::File::createTempFile (".runr");
+        junk.replaceWithText ("not a firmware");
+        const auto was = plugin->firmwareName();
+        say (plugin->drop (junk).isNotEmpty() && plugin->firmwareName() == was, "a file that isn't a firmware changes nothing");
+        junk.deleteFile();
+        plugin->takeOut();
+        say (plugin->isBuiltIn() && plugin->firmwareName() == "FOREHEAD", "and back to the one it came with");
+    }
+    shelf::folder().deleteRecursively();
     std::cout << (wrong ? "NOT RIGHT" : "ALL PASSED") << std::endl;
     return wrong != 0;
 }

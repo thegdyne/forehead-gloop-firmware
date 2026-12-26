@@ -1,6 +1,6 @@
 // The effects: Colour, which changes the sound of each head on its own, and then Space, which all the heads share.
 // Each is one box with two controls: which, and its one setting, from 0 to 1. The reverbs, delay and Slip are Rumination Lab's,
-// from core/library. Tape Echo, Heat and Crush are grown from Noise Engine's. The filters are this firmware's own.
+// from library. Tape Echo, Heat and Crush are grown from Noise Engine's. The filters are this firmware's own.
 // The browser sketch runs this very file (sketch/effects.cc).
 #pragma once
 #include "Crush.h"

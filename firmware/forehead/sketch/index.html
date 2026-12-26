@@ -329,7 +329,7 @@ const box=(x,y,w,h,v=1)=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)dot(x+i,y+j,v)
 const flip=(x,y,w,h)=>{for(let j=y;j<y+h;j++)for(let i=Math.max(0,x);i<Math.min(128,x+w);i++)px[j*128+i]^=1};
 const text=(s,x,y,k=1)=>{for(const c of s){const q=(c.charCodeAt(0)-32)*16;for(let r=0;r<8;r++){const b=parseInt(FONT.substr(q+r*2,2),16);for(let i=0;i<6;i++)if(b&(32>>i))box(x+i*k,y+r*k,k,k)}x+=6*k}};
 function paint(){
- for(let i=0;i<px.length;i++){const o=i*4,on=px[i];img.data[o]=on?191:5;img.data[o+1]=on?230:8;img.data[o+2]=on?255:12;img.data[o+3]=255}
+ for(let i=0;i<px.length;i++){const o=i*4,on=px[i];img.data[o]=on?244:0;img.data[o+1]=on?250:0;img.data[o+2]=on?255:0;img.data[o+3]=255}
  cs.forEach(c=>c.putImageData(img,0,0))}
 let began=-1;
 function draw(){const v=view,now=performance.now(),WW=128;px.fill(0);if(began<0)began=now;

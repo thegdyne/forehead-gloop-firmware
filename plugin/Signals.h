@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace forehead
+namespace runr
 {
 class Signals
 {
@@ -35,4 +35,4 @@ private:
     static constexpr int notes[] = { 0, 3, 7, 12, 10, 7, 5, -5 }; // semitones. 1 is 5 volts, so 60 of them
     double time = 0, x = -8, y = -8, z = 27;
 };
-} // namespace forehead
+} // namespace runr

@@ -27,7 +27,7 @@ class Firmware
 public:
     virtual ~Firmware() = default;
 
-    // ---- starting. Each is called once, in this order, before anything else, and again if the sample rate changes
+    // ---- starting. Each is called once, in this order, before the rest. Only load() may come sooner
     virtual size_t floatsNeeded (int rate) const = 0;               // the memory it wants, for recordings and long delays
     virtual void begin (int rate, float* memory, uint32_t seed) = 0; // the memory is all zero, and is its own from then on
 

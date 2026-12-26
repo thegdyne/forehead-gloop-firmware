@@ -1,30 +1,134 @@
 #include "Editor.h"
+#include "Art.h"
 
-using juce::Colour, juce::Point, juce::Rectangle;
+using juce::Colour, juce::Point, juce::Rectangle, juce::Image;
 
 namespace
 {
-const Rectangle<float> module { 24, 24, 454.5f, 720 };
-constexpr float columns[] = { 13, 38, 63, 88 };
-const Colour ink (0xfff2f2ee), soft (0xffd3e0f7), deep (0xff193869), lit (0xfff3e53a);
+const Colour white (0xfff4faff), soft (0xff9aa3ae), faint (0xff6b7480), amber (0xffffa21a), well (0xff101215), rim (0xff3a414b);
+constexpr float left = 520, middle = 836;                         // the two columns of words in the trays
+const Rectangle<float> nameplate { left - 6, 612, 280, 118 };     // which firmware is in. Click it for another
 
-Point<float> at (float x, float y) { return { module.getX() + module.getWidth() * x / 100, module.getY() + module.getHeight() * y / 100 }; }
-Rectangle<float> round (Point<float> c, float size) { return Rectangle<float> (size, size).withCentre (c); }
-float part (float percent) { return module.getWidth() * percent / 100; }
-juce::Font font (float size, bool bold = false) { return juce::Font (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain)); }
+Image load (const char* data, int size) { return juce::ImageFileFormat::loadFrom (data, (size_t) size).convertedToFormat (Image::ARGB); }
 
-void label (juce::Graphics& g, const juce::String& s, Point<float> c)
+// Any size to any other, each dot the true average of what it covers. JUCE's own drops detail when it goes down a long way.
+Image fitted (const Image& from, Rectangle<int> part, int w, int h)
 {
-    g.setColour (ink);
-    g.setFont (font (15));
-    g.drawText (s, Rectangle<float> (130, 20).withCentre (c), juce::Justification::centred, false);
+    struct Span { int first; std::vector<float> share; };
+    const auto spans = [] (int in, int out) {
+        std::vector<Span> all ((size_t) out);
+        const double step = (double) in / out;
+        for (int i = 0; i < out; ++i)
+        {
+            double a = i * step, b = a + step;
+            if (step < 1) { a = std::floor ((i + .5) * step); b = a + 1; }
+            auto& s = all[(size_t) i];
+            s.first = (int) a;
+            for (int k = s.first; k < in && k < b - 1e-9; ++k) s.share.push_back ((float) ((std::min (b, k + 1.) - std::max (a, (double) k)) / (b - a)));
+        }
+        return all;
+    };
+    const auto across = spans (part.getWidth(), w), down = spans (part.getHeight(), h);
+    Image to (from.getFormat(), w, h, false);
+    const Image::BitmapData in (from, part.getX(), part.getY(), part.getWidth(), part.getHeight()), out (to, Image::BitmapData::writeOnly);
+    const int each = in.pixelStride;
+    std::vector<float> row ((size_t) (part.getWidth() * each));
+    for (int y = 0; y < h; ++y)
+    {
+        std::fill (row.begin(), row.end(), 0.f);
+        const auto& d = down[(size_t) y];
+        for (size_t k = 0; k < d.share.size(); ++k)
+        {
+            const auto* line = in.getLinePointer (d.first + (int) k);
+            for (size_t x = 0; x < row.size(); ++x) row[x] += d.share[k] * line[x];
+        }
+        auto* o = out.getLinePointer (y);
+        for (int x = 0; x < w; ++x, o += out.pixelStride)
+            for (int c = 0; c < each; ++c)
+            {
+                float sum = .5f;
+                const auto& a = across[(size_t) x];
+                for (size_t k = 0; k < a.share.size(); ++k) sum += a.share[k] * row[(size_t) ((a.first + (int) k) * each + c)];
+                o[c] = (juce::uint8) sum;
+            }
+    }
+    return to;
 }
 }
 
-Editor::Editor (Processor& p) : AudioProcessorEditor (p), processor (p), face (p)
+// ---- the lists
+
+void Editor::Look::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box)
 {
-    addAndMakeVisible (face);
-    face.setBounds (0, 0, width, height);
+    const auto r = Rectangle<int> (w, h).toFloat().reduced (.5f);
+    g.setColour (well);
+    g.fillRoundedRectangle (r, (float) h * .16f);
+    g.setColour (box.hasKeyboardFocus (true) ? amber : rim);
+    g.drawRoundedRectangle (r, (float) h * .16f, 1);
+    juce::Path p;
+    const float s = (float) h * .13f, x = (float) w - (float) h * .55f, y = (float) h * .46f;
+    p.addTriangle (x - s, y, x + s, y, x, y + s * 1.2f);
+    g.setColour (amber);
+    g.fillPath (p);
+}
+juce::Font Editor::Look::getComboBoxFont (juce::ComboBox& box) { return juce::Font (juce::FontOptions (face).withHeight ((float) box.getHeight() * .56f)); }
+juce::Font Editor::Look::getPopupMenuFont() { return juce::Font (juce::FontOptions (face).withHeight (18)); }
+void Editor::Look::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
+{
+    label.setBounds (4, 0, box.getWidth() - box.getHeight(), box.getHeight());
+    label.setFont (getComboBoxFont (box));
+}
+
+// ---- the window
+
+Editor::Editor (Processor& p) : AudioProcessorEditor (p), processor (p)
+{
+    look.face = juce::Typeface::createSystemTypefaceFor (art::BarlowSemiCondensedMedium_ttf, art::BarlowSemiCondensedMedium_ttfSize);
+    look.setColour (juce::ComboBox::textColourId, white);
+    look.setColour (juce::PopupMenu::backgroundColourId, Colour (0xff1b1e23));
+    look.setColour (juce::PopupMenu::textColourId, white);
+    look.setColour (juce::PopupMenu::highlightedBackgroundColourId, amber);
+    look.setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::black);
+    front = load (art::front_jpg, art::front_jpgSize).convertedToFormat (Image::RGB);
+    parts[0] = { load (art::module_knob_strip_png, art::module_knob_strip_pngSize), 12, {} };
+    parts[1] = { load (art::module_light_strip_png, art::module_light_strip_pngSize), 2, {} };
+    parts[2] = { load (art::module_pot_strip_png, art::module_pot_strip_pngSize), 60, {} };
+    parts[3] = { load (art::module_push_red_strip_png, art::module_push_red_strip_pngSize), 3, {} };
+    parts[4] = { load (art::module_push_white_strip_png, art::module_push_white_strip_pngSize), 3, {} };
+    parts[5] = { load (art::module_jack_strip_png, art::module_jack_strip_pngSize), 2, {} };
+
+    // What is where comes from the same file the panel was rendered from
+    const auto plan = juce::JSON::parse (juce::String::fromUTF8 (art::front_json, art::front_jsonSize));
+    const auto number = [] (const juce::var& v, int i) { return (float) (double) v[i]; };
+    static const char* const names[] = { "module_knob", "module_light", "module_pot", "module_push_red", "module_push_white", "module_jack" };
+    static constexpr Kind kinds[] = { knob, light, pot, record, clear, jack };
+    int seen[6] = {};
+    for (const auto& c : *plan["controls"].getArray())
+        for (int k = 0; k < 6; ++k)
+            if (c["part"] == names[k])
+            {
+                const int i = seen[k]++;
+                controls.push_back ({ k == 4 && i ? setup : kinds[k], i, { number (c["at"], 0), number (c["at"], 1) }, (float) (double) c["size"], k, -1 });
+            }
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto& b = plan["screens"][i]["box"];
+        glass[i].box = { number (b, 0), number (b, 1), number (b, 2), number (b, 3) };
+    }
+
+    for (int i = 0; i < 5; ++i)
+    {
+        const juce::String id = i < 4 ? "jack" + juce::String (i + 1) : "channel";
+        addAndMakeVisible (boxes[i]);
+        boxes[i].setLookAndFeel (&look);
+        boxes[i].addItemList (p.parameters.getParameter (id)->getAllValueStrings(), 1);
+        boxes[i].setTitle (i < 4 ? "Test signal for jack " + juce::String (i + 1) : "MIDI channel");
+        links[i] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, id, boxes[i]);
+    }
+    dots = processor.screen;
+    for (auto& c : controls) c.frame = frameOf (c);
+    name = processor.firmwareName();
+    setOpaque (true);
     setResizable (true, true);
     setResizeLimits (width / 2, height / 2, width * 2, height * 2);
     getConstrainer()->setFixedAspectRatio ((double) width / height);
@@ -32,93 +136,309 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), processor (p), face (p
     startTimerHz (30);
 }
 
-void Editor::resized() { face.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) width)); }
+Editor::~Editor()
+{
+    for (auto& b : boxes) b.setLookAndFeel (nullptr);
+}
+
+juce::Font Editor::font (float size, float spacing) const { return juce::Font (juce::FontOptions (look.face).withHeight (size)).withExtraKerningFactor (spacing); }
+
+Rectangle<int> Editor::area (Rectangle<float> r) const { return (r * ((float) getWidth() / (float) width)).getSmallestIntegerContainer(); }
+
+void Editor::resized()
+{
+    for (int i = 0; i < 4; ++i) boxes[i].setBounds (area ({ (i % 2 ? middle : left) + 26, 442.f + (float) (i / 2) * 54, 270, 38 }));
+    boxes[4].setBounds (area ({ 976, 589, 172, 28 }));
+}
+
+void Editor::prepare (float wanted)
+{
+    if (juce::approximatelyEqual (wanted, sharp)) return;
+    sharp = wanted;
+    shownFront = fitted (front, front.getBounds(), juce::roundToInt ((float) width * sharp), juce::roundToInt ((float) height * sharp));
+    {
+        juce::Graphics g (shownFront);
+        g.addTransform (juce::AffineTransform::scale (sharp));
+        words (g);
+    }
+    for (auto& p : parts)
+        for (auto& i : p.small) i = {};
+    const float r = 17 * 1.7f;
+    halo = Image (Image::ARGB, juce::roundToInt (r * 2 * sharp), juce::roundToInt (r * 2 * sharp), true);
+    {
+        juce::Graphics g (halo);
+        const auto b = halo.getBounds().toFloat();
+        g.setGradientFill (juce::ColourGradient (amber.withAlpha (.4f), b.getCentre(), amber.withAlpha (0.f), { b.getRight(), b.getCentreY() }, true));
+        g.fillEllipse (b);
+    }
+    for (int i = 0; i < 2; ++i)
+    {
+        glass[i].image = Image (Image::RGB, juce::roundToInt (glass[i].box.getWidth() * sharp), juce::roundToInt (glass[i].box.getHeight() * sharp), true);
+        drawScreen (i, 0, runr::kDown);
+    }
+}
+
+const Image& Editor::picture (const Control& c)
+{
+    auto& p = parts[c.part];
+    // the two white buttons are different sizes, so the small one has frames of its own further along
+    auto& small = p.small[c.frame + (c.kind == setup ? p.frames : 0)];
+    if (small.isNull())
+    {
+        const int tile = p.whole.getWidth(), to = juce::roundToInt (c.size * 1.1f * sharp);
+        small = fitted (p.whole, { 0, c.frame * tile, tile, tile }, to, to);
+    }
+    return small;
+}
+
+// The firmware's dots, as squares with true edges at any size. Only the rows asked for.
+void Editor::drawScreen (int which, int from, int to)
+{
+    auto& image = glass[which].image;
+    const int w = image.getWidth(), h = image.getHeight();
+    const float ex = (float) runr::kAcross / (float) w, ey = (float) runr::kDown / (float) h;
+    const int y0 = juce::jmax (0, (int) std::floor ((float) from / ey)), y1 = juce::jmin (h, (int) std::ceil ((float) to / ey));
+    if (y1 <= y0) return;
+    Image::BitmapData out (image, 0, y0, w, y1 - y0, Image::BitmapData::writeOnly);
+    std::vector<float> line ((size_t) w), other ((size_t) w);
+    const auto across = [&] (int row, std::vector<float>& l) {
+        const auto* d = dots.data() + juce::jlimit (0, runr::kDown - 1, row) * runr::kAcross;
+        for (int x = 0; x < w; ++x)
+        {
+            const float a = (float) x * ex, b = a + ex;
+            const int k = (int) a, n = juce::jmin (runr::kAcross - 1, (int) (b - 1e-4f));
+            const float second = n > k ? (b - (float) n) / ex : 0;
+            l[(size_t) x] = (1 - second) * d[k] + second * d[n];
+        }
+    };
+    int have = -1, haveNext = -1;
+    for (int y = y0; y < y1; ++y)
+    {
+        const float a = (float) y * ey, b = a + ey;
+        const int k = (int) a, n = juce::jmin (runr::kDown - 1, (int) (b - 1e-4f));
+        const float second = n > k ? (b - (float) n) / ey : 0;
+        if (k != have) across (have = k, line);
+        if (second > 0 && n != haveNext) across (haveNext = n, other);
+        auto* o = out.getLinePointer (y - y0);
+        for (int x = 0; x < w; ++x, o += out.pixelStride)
+        {
+            const float v = (1 - second) * line[(size_t) x] + (second > 0 ? second * other[(size_t) x] : 0.f);
+            reinterpret_cast<juce::PixelRGB*> (o)->setARGB (255, (juce::uint8) (244 * v), (juce::uint8) (250 * v), (juce::uint8) (255 * v));
+        }
+    }
+}
+
+void Editor::words (juce::Graphics& g) const // everything in the trays that never changes
+{
+    const auto put = [&] (const juce::String& s, float x, float y, float w, float size, Colour c, float spacing = 0) {
+        g.setColour (c);
+        g.setFont (font (size, spacing));
+        g.drawText (s, Rectangle<float> (x, y, w, size * 1.2f), juce::Justification::centredLeft, false);
+    };
+    put ("TEST SIGNALS", left, 399, 200, 19, white, .1f);
+    put ("A DAW has no cables, so these stand in for them", left + 146, 400, 420, 17, soft);
+    for (int i = 0; i < 4; ++i) put (juce::String (i + 1), i % 2 ? middle : left, 447.f + (float) (i / 2) * 54, 20, 24, white);
+    put ("FIRMWARE", left, 591, 200, 19, white, .1f);
+    put ("CONTROLLER", middle, 591, 200, 19, white, .1f);
+    static const char* const rows[][2] = { { "Encoders", "21 to 24" }, { "Record", "81" }, { "Pressing them", "111 to 114" }, { "Clear, held", "82" }, { "Pots", "51 to 54" }, { "Setup", "83" } };
+    for (int i = 0; i < 6; ++i)
+    {
+        const float x = i % 2 ? middle + 196 : middle, y = 630.f + (float) (i / 2) * 26;
+        put (rows[i][0], x, y, 120, 18, soft);
+        put (rows[i][1], x + (i % 2 ? 84.f : 104.f), y, 90, 18, white);
+    }
+    put ("CC numbers. The encoders send how far they turned", middle, 713, 330, 15, faint);
+}
+
+void Editor::paint (juce::Graphics& g)
+{
+    ++paints;
+    const float scale = (float) getWidth() / (float) width;
+    prepare (juce::jmin (3.f, scale * juce::jmax (1.f, g.getInternalContext().getPhysicalPixelScaleFactor())));
+    const float per = scale / sharp; // from the pictures' dots to the window's points
+    const auto clip = g.getClipBounds();
+    const auto draw = [&] (const Image& image, Point<float> corner) { // on a whole dot, so nothing is blurred
+        const Point<float> d { std::round (corner.x * sharp), std::round (corner.y * sharp) };
+        const auto r = Rectangle<float> (d.x, d.y, (float) image.getWidth(), (float) image.getHeight()) * per;
+        if (clip.toFloat().intersects (r)) g.drawImageTransformed (image, juce::AffineTransform::translation (d).scaled (per));
+    };
+    draw (shownFront, {});
+    for (const auto& s : glass) draw (s.image, s.box.getPosition());
+    for (const auto& c : controls)
+        if (c.kind == light && c.frame) draw (halo, c.at - Point<float> (17, 17) * 1.7f);
+    for (const auto& c : controls) draw (picture (c), c.at - Point<float> (c.size, c.size) * .55f);
+
+    if (! clip.intersects (area (nameplate))) return;
+    g.addTransform (juce::AffineTransform::scale (scale));
+    g.setColour (white);
+    g.setFont (font (40, .02f));
+    g.drawText (name, nameplate.withTrimmedLeft (6).withHeight (46), juce::Justification::centredLeft, true);
+    g.setColour (said.isEmpty() ? soft : amber);
+    g.setFont (font (17));
+    g.drawFittedText (said.isEmpty() ? "Drop a .runr file on this window, or click here, to put another in" : said,
+                      nameplate.withTrimmedLeft (6).withTrimmedTop (50).withHeight (44).toNearestInt(), juce::Justification::topLeft, 2, 1);
+}
+
+void Editor::paintOverChildren (juce::Graphics& g)
+{
+    if (! hovering) return;
+    g.fillAll (juce::Colours::black.withAlpha (.7f));
+    const auto r = getLocalBounds().toFloat().reduced ((float) getWidth() * .02f);
+    g.setColour (amber);
+    g.drawRoundedRectangle (r, 10, 3);
+    g.setFont (font ((float) getWidth() * .05f, .04f));
+    g.setColour (white);
+    g.drawText ("DROP IT IN", r, juce::Justification::centred, false);
+}
+
+// ---- what changed
+
+int Editor::frameOf (const Control& c) const
+{
+    const auto& l = processor.lights;
+    const auto button = [&] (bool lit) { return held && held->kind == c.kind ? 1 : lit ? 2 : 0; };
+    switch (c.kind)
+    {
+        case knob: return (int) std::floor ((processor.angles[c.i] - 6 * std::floor (processor.angles[c.i] / 6)) * 2) % 12; // the 12 are one ridge's worth of turn
+        case pot: return juce::jlimit (0, 59, juce::roundToInt (processor.pots[c.i]->getValue() * 59));
+        case light: return l.column[c.i];
+        case record: return button (l.record);
+        case clear: return button (false);
+        case setup: return button (l.setup);
+        case jack: return c.i > 1 && c.i < 6 && processor.jacks[c.i - 2]->getValue() > 0;
+        case nothing: break;
+    }
+    return 0;
+}
 
 void Editor::timerCallback()
 {
-    bool changed = shown != processor.pictures;
-    shown = processor.pictures;
-    for (int i = 0; i < 4; ++i)
+    for (auto& c : controls)
+        if (const int f = frameOf (c); f != c.frame)
+        {
+            c.frame = f;
+            repaint (area (Rectangle<float> (c.size, c.size).withCentre (c.at).expanded (c.kind == light ? c.size * 1.3f : c.size * .08f)));
+        }
+
+    int top = runr::kDown, bottom = 0;
+    for (int y = 0; y < runr::kDown; ++y)
+        if (std::memcmp (dots.data() + y * runr::kAcross, processor.screen.data() + y * runr::kAcross, runr::kAcross) != 0)
+        {
+            top = juce::jmin (top, y);
+            bottom = y + 1;
+        }
+    if (bottom)
     {
-        const float v = processor.volumes[i]->getValue();
-        changed = changed || ! juce::exactlyEqual (v, shownVolumes[i]) || ! juce::exactlyEqual (processor.angles[i], shownAngles[i]);
-        shownVolumes[i] = v;
-        shownAngles[i] = processor.angles[i];
+        dots = processor.screen;
+        for (int i = 0; i < 2; ++i)
+        {
+            if (sharp > 0) drawScreen (i, top, bottom);
+            const auto& b = glass[i].box;
+            const float each = b.getHeight() / runr::kDown;
+            repaint (area ({ b.getX(), b.getY() + (float) top * each, b.getWidth(), (float) (bottom - top) * each }).expanded (1));
+        }
     }
-    if (changed) face.repaint();
-}
 
-Editor::Face::Face (Processor& p) : processor (p)
-{
-    for (int i = 0; i < 5; ++i)
+    if (processor.trouble.isNotEmpty()) say (std::exchange (processor.trouble, {}));
+    if (said.isNotEmpty() && Processor::clock() - saidAt > 8000) say ({});
+    if (const auto now = processor.firmwareName(); now != name)
     {
-        const juce::String id = i < 4 ? "jack" + juce::String (i + 1) : "channel";
-        addAndMakeVisible (boxes[i]);
-        boxes[i].addItemList (p.parameters.getParameter (id)->getAllValueStrings(), 1);
-        boxes[i].setColour (juce::ComboBox::backgroundColourId, deep);
-        boxes[i].setColour (juce::ComboBox::outlineColourId, Colour (0xff7f9cce));
-        boxes[i].setTitle (i < 4 ? "Test signal for jack " + juce::String (i + 1) : "MIDI channel");
-        links[i] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.parameters, id, boxes[i]);
+        name = now;
+        repaint (area (nameplate));
     }
 }
 
-void Editor::Face::resized()
+void Editor::say (const juce::String& s)
 {
-    for (int i = 0; i < 4; ++i) boxes[i].setBounds (512 + (i % 2) * 324, 440 + (i / 2) * 68, 316, 36);
-    boxes[4].setBounds (836, 567, 316, 36);
+    said = s;
+    saidAt = Processor::clock();
+    repaint (area (nameplate));
 }
 
-Editor::Face::Hit Editor::Face::find (Point<float> p) const
-{
-    const auto near = [&] (float x, float y, float size) { return p.getDistanceFrom (at (x, y)) <= part (size) / 2 + 4; };
-    for (int i = 0; i < 4; ++i)
-    {
-        if (near (columns[i], 48.5f, 15)) return { knob, i };
-        if (near (columns[i], 65.2f, 19.5f)) return { pot, i };
-    }
-    if (near (25.5f, 76, 12.5f)) return { record, 0 };
-    if (near (75.5f, 76, 12.5f)) return { clear, 0 };
-    if (near (14, 23, 8)) return { setup, 0 };
-    return {};
-}
+// ---- another firmware
 
-void Editor::Face::mouseMove (const juce::MouseEvent& e)
+void Editor::hover (bool on)
 {
-    setMouseCursor (find (e.position).kind == nothing ? juce::MouseCursor::NormalCursor : juce::MouseCursor::PointingHandCursor);
-}
-
-void Editor::Face::mouseDown (const juce::MouseEvent& e)
-{
-    held = find (e.position);
-    last = e.position;
-    far = 0;
-    pressedAt = Processor::clock();
-    switch (held.kind)
-    {
-        case knob: processor.with ([&] (auto& panel) { before = panel.copy (held.i); }); break;
-        case pot: processor.volumes[held.i]->beginChangeGesture(); break;
-        case record: processor.with ([] (auto& panel) { panel.record(); }); processor.log ("mouse: Record"); break;
-        case clear: processor.with ([&] (auto& panel) { panel.clear (true, pressedAt); }); processor.log ("mouse: Clear down"); break;
-        case setup: processor.with ([] (auto& panel) { panel.setup (Processor::clock()); }); processor.log ("mouse: small button"); break;
-        case nothing: break;
-    }
+    hovering = on;
     repaint();
 }
 
-void Editor::Face::mouseDrag (const juce::MouseEvent& e)
+void Editor::filesDropped (const juce::StringArray& files, int, int)
 {
-    const double by = (double) (last.y - e.position.y) + (double) (e.position.x - last.x), now = Processor::clock();
-    last = e.position;
+    hover (false);
+    say (processor.drop (juce::File (files[0])));
+}
+
+void Editor::choose()
+{
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&look);
+    const juce::Component::SafePointer<Editor> safe (this);
+    menu.addItem ("Open a firmware file...", [safe] {
+        if (! safe) return;
+        safe->chooser = std::make_unique<juce::FileChooser> ("Open a firmware", juce::File(), "*.runr");
+        safe->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe] (const juce::FileChooser& c) {
+            if (safe && c.getResult().existsAsFile()) safe->say (safe->processor.drop (c.getResult()));
+        });
+    });
+    menu.addItem ("Back to the one it came with", ! processor.isBuiltIn(), false, [safe] { if (safe) safe->processor.takeOut(); });
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (area (nameplate.withHeight (46)))));
+}
+
+// ---- the mouse
+
+const Editor::Control* Editor::find (Point<float> p) const
+{
+    for (const auto& c : controls)
+        if (c.kind != light && c.kind != jack && p.getDistanceFrom (c.at) <= c.size / 2 + 4) return &c;
+    return nullptr;
+}
+
+void Editor::mouseMove (const juce::MouseEvent& e)
+{
+    const auto p = e.position * ((float) width / (float) getWidth());
+    setMouseCursor (find (p) || nameplate.contains (p) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+}
+
+void Editor::mouseDown (const juce::MouseEvent& e)
+{
+    last = e.position * ((float) width / (float) getWidth());
+    held = find (last);
+    far = 0;
+    pressedAt = Processor::clock();
+    if (! held)
+    {
+        if (nameplate.contains (last)) choose();
+        return;
+    }
+    switch (held->kind)
+    {
+        case knob: processor.with ([&] (auto& f) { f.remember (held->i); }); break;
+        case pot: processor.pots[held->i]->beginChangeGesture(); break;
+        case record: processor.with ([&] (auto& f) { f.record (true, pressedAt); }); processor.log ("mouse: Record"); break;
+        case clear: processor.with ([&] (auto& f) { f.clear (true, pressedAt); }); processor.log ("mouse: Clear down"); break;
+        case setup: processor.with ([&] (auto& f) { f.setup (true, pressedAt); }); processor.log ("mouse: Setup"); break;
+        case nothing: case light: case jack: break;
+    }
+    timerCallback();
+}
+
+void Editor::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! held) return;
+    const auto p = e.position * ((float) width / (float) getWidth());
+    const double by = (double) (last.y - p.y) + (double) (p.x - last.x), now = Processor::clock();
+    last = p;
     far += std::abs (by);
     if (juce::approximatelyEqual (by, 0.)) return;
-    if (held.kind == knob && far > 4 && now > quietUntil[held.i])
+    if (held->kind == knob && far > 4 && now > quietUntil[held->i])
     {
-        processor.with ([&] (auto& panel) { panel.turn (held.i, by, now); });
-        processor.angles[held.i] += by * 3;
+        processor.with ([&] (auto& f) { f.turn (held->i, by, now); });
+        processor.angles[held->i] += by * 3;
     }
-    else if (held.kind == pot)
+    else if (held->kind == pot)
     {
-        auto* v = processor.volumes[held.i];
+        auto* v = processor.pots[held->i];
         const float was = v->getValue();
         float n = was + (float) by * .007f;
         if ((was - .5f) * (n - .5f) < 0) n = .5f; // stops at straight up
@@ -126,155 +446,32 @@ void Editor::Face::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void Editor::Face::mouseUp (const juce::MouseEvent&)
+void Editor::mouseUp (const juce::MouseEvent&)
 {
+    if (! held) return;
     const double now = Processor::clock();
-    if (held.kind == knob && (far <= 4 || (far < 16 && now - pressedAt < 250)))
+    const int i = held->i;
+    switch (held->kind)
     {
-        processor.with ([&] (auto& panel) {
-            if (far > 4) panel.restore (held.i, before);
-            panel.click (held.i, now);
-        });
-        quietUntil[held.i] = now + 250;
-        processor.log ("mouse: click " + juce::String (held.i + 1));
-    }
-    else if (held.kind == knob) processor.log ("mouse: turned " + juce::String (held.i + 1));
-    else if (held.kind == pot) processor.volumes[held.i]->endChangeGesture();
-    else if (held.kind == clear) processor.with ([&] (auto& panel) { panel.clear (false, now); });
-    held = {};
-    repaint();
-}
-
-void Editor::Face::drawPanel (juce::Graphics& g) const
-{
-    g.setColour (deep);
-    g.fillRoundedRectangle (module.translated (0, 8), 3);
-    g.setColour (Colour (0xff101312));
-    g.fillRoundedRectangle (module, 3);
-    g.setColour (Colour (0xff234a8c));
-    for (float x : { 9.f, 91.f })
-        for (float y : { 2.6f, 97.6f }) g.fillRoundedRectangle (Rectangle<float> (part (6), 13).withCentre (at (x, y)), 6.5f);
-
-    const auto button = [&] (float x, float y, float size, Colour c, Colour edge, bool on, Colour glow, bool down) {
-        const auto r = round (at (x, y), part (size) * (down ? .9f : 1.f));
-        if (on)
-        {
-            g.setColour (glow);
-            g.fillEllipse (r.expanded (5));
-        }
-        g.setColour (edge);
-        g.fillEllipse (r);
-        g.setColour (c);
-        g.fillEllipse (r.reduced (2));
-    };
-    const Colour white (0xfff4f4f1), rim (0xffb9bbb6);
-    button (14, 23, 8, white, rim, processor.inSetup, lit, held.kind == setup);
-    label (g, "Jacks, Outs, FX", at (14.5f, 27.8f));
-    button (25.5f, 76, 12.5f, Colour (0xffe2311d), Colour (0xff8d1a0d), processor.recordLamp, Colour (0xfff6a79d), held.kind == record);
-    label (g, "Record", at (25.5f, 81.8f));
-    button (75.5f, 76, 12.5f, white, rim, false, white, held.kind == clear);
-    label (g, "Clear (hold)", at (75.5f, 81.8f));
-
-    for (int i = 0; i < 4; ++i)
-    {
-        label (g, "Head " + juce::String (i + 1), at (columns[i], 41.5f));
-        {
-            const auto c = at (columns[i], 48.5f);
-            const float r = part (15) / 2;
-            const juce::Graphics::ScopedSaveState keep (g);
-            g.addTransform (juce::AffineTransform::rotation ((float) juce::degreesToRadians (std::fmod (processor.angles[i], 360.)), c.x, c.y));
-            g.setColour (Colour (0xff77797a));
-            g.fillEllipse (round (c, r * 2));
-            g.setGradientFill (juce::ColourGradient (Colour (0xfff7f8f7), c.translated (0, -r), Colour (0xffa4a7a7), c.translated (r, 0), true));
-            g.fillEllipse (round (c, r * 1.7f));
-            for (int k = 0; k < 4; ++k)
+        case knob:
+            if (far > 4 && ! (far < 16 && now - pressedAt < 250))
             {
-                juce::Path wedge;
-                const float a = juce::MathConstants<float>::halfPi * (float) k;
-                wedge.addPieSegment (round (c, r * 1.7f), a - .34f, a + .34f, 0);
-                g.setColour (k % 2 ? Colour (0xffa4a7a7) : Colour (0xfff7f8f7));
-                g.fillPath (wedge);
+                processor.log ("mouse: turned " + juce::String (i + 1));
+                break;
             }
-        }
-        {
-            const auto r = round (at (columns[i], 57.6f), part (3.6f));
-            if (processor.lamps[i])
-            {
-                g.setColour (lit.withAlpha (.33f));
-                g.fillEllipse (r.expanded (4));
-            }
-            g.setColour (processor.lamps[i] ? lit : Colour (0xff4b4a1c));
-            g.fillEllipse (r);
-        }
-        {
-            const auto c = at (columns[i], 65.2f);
-            const float size = part (19.5f) / 100, turn = juce::degreesToRadians (-135 + 270 * processor.volumes[i]->getValue());
-            juce::Path petals;
-            for (int k = 0; k < 72; ++k)
-            {
-                const float t = (float) k * juce::MathConstants<float>::pi / 36, q = (44 + 3 * std::cos (9 * t)) * size;
-                const Point<float> p { c.x + q * std::cos (t + turn), c.y + q * std::sin (t + turn) };
-                if (k) petals.lineTo (p); else petals.startNewSubPath (p);
-            }
-            petals.closeSubPath();
-            g.setColour (Colour (0xfff1f1ee));
-            g.fillPath (petals);
-            g.setColour (Colour (0xff111111));
-            const Point<float> way { std::sin (turn), -std::cos (turn) };
-            g.drawLine ({ c + way * 6.f * size, c + way * 38.f * size }, 4.5f);
-        }
-        label (g, juce::String (i + 1), at (columns[i], 72.4f));
+            processor.with ([&] (auto& f) {
+                if (far > 4) f.putBack (i);
+                f.click (i, now);
+            });
+            quietUntil[i] = now + 250;
+            processor.log ("mouse: click " + juce::String (i + 1));
+            break;
+        case pot: processor.pots[i]->endChangeGesture(); break;
+        case record: processor.with ([&] (auto& f) { f.record (false, now); }); break;
+        case clear: processor.with ([&] (auto& f) { f.clear (false, now); }); break;
+        case setup: processor.with ([&] (auto& f) { f.setup (false, now); }); break;
+        case nothing: case light: case jack: break;
     }
-
-    static const char* const names[] = { "In", "Rec", "1", "2", "3", "4", "A", "B" };
-    for (int i = 0; i < 8; ++i)
-    {
-        const float x = 8 + (float) i * 12.1f;
-        const auto r = round (at (x, 87), part (8));
-        g.setColour (Colour (0xffa9a493));
-        g.fillEllipse (r);
-        const bool patched = i > 1 && i < 6 && processor.jacks[i - 2]->getValue() > 0;
-        g.setColour (patched ? Colour (0xffffb700) : i == 0 || i > 5 ? Colour (0xff2b9be8) : juce::Colours::black);
-        g.fillEllipse (r.reduced (6));
-        label (g, names[i], at (x, 92.4f));
-    }
-}
-
-void Editor::Face::paint (juce::Graphics& g)
-{
-    drawPanel (g);
-    {
-        juce::Image::BitmapData to (glass, juce::Image::BitmapData::writeOnly);
-        for (int y = 0; y < forehead::Panel::H; ++y)
-            for (int x = 0; x < forehead::Panel::W; ++x)
-                to.setPixelColour (x, y, processor.screen[(size_t) (y * forehead::Panel::W + x)] ? Colour (0xffbfe6ff) : Colour (0xff05080c));
-    }
-    g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
-    const float w = part (39);
-    const auto own = Rectangle<float> (w, w / 2).withCentre (at (50.5f, 21.3f));
-    g.setColour (Colour (0xff3a3f44));
-    g.fillRect (own.expanded (2));
-    g.drawImage (glass, own);
-    const Rectangle<float> big { 512, 36, 640, 320 };
-    g.setColour (juce::Colours::black);
-    g.fillRoundedRectangle (big.expanded (12), 6);
-    g.drawImage (glass, big);
-
-    g.setColour (juce::Colours::white);
-    g.setFont (font (19, true));
-    g.drawText ("Test signals for the jacks", 500, 386, 652, 26, juce::Justification::left);
-    g.drawText ("Playing it from a controller", 500, 572, 330, 26, juce::Justification::left);
-    g.setColour (soft);
-    g.setFont (font (16));
-    for (int i = 0; i < 4; ++i) g.drawText ("Jack " + juce::String (i + 1), 512 + (i % 2) * 324, 416 + (i / 2) * 68, 200, 22, juce::Justification::left);
-    g.setFont (font (17));
-    static const char* const rows[][2] = { { "Silver knobs", "CC 21 to 24, relative. Pressing them: 111 to 114" }, { "White pots", "CC 51 to 54" },
-                                           { "Record, and the Rec jack", "CC 81" }, { "Clear", "CC 82, held for a second" }, { "Jacks, Outs, FX", "CC 83" } };
-    for (int i = 0; i < 5; ++i)
-    {
-        g.setColour (juce::Colours::white);
-        g.drawText (rows[i][0], 500, 610 + i * 27, 210, 24, juce::Justification::left);
-        g.setColour (soft);
-        g.drawText (rows[i][1], 716, 610 + i * 27, 440, 24, juce::Justification::left);
-    }
+    held = nullptr;
+    timerCallback();
 }

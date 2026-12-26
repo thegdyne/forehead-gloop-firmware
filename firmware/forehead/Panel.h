@@ -73,14 +73,14 @@ public:
             double p = kept.pan[i] + by * .008;
             if ((std::fabs (p) < .02 && std::fabs (kept.pan[i]) >= .02) || p * kept.pan[i] < 0) p = 0;
             kept.pan[i] = keep (p, -1, 1);
-            saved (i);
+            tell (i);
             return;
         }
         if (page == jacks)
         {
             if (kept.to[i] == Target::volts || kept.to[i] == Target::trigger) return; // nothing to set
             kept.amount[i] = keep (kept.amount[i] + by * .006, -1, 1);
-            saved (i);
+            tell (i);
             return;
         }
         if (isEmpty())
@@ -141,13 +141,12 @@ public:
         {
             auto& p = kept.pan[i];
             p = std::fabs (p) < .02 ? -1 : p < -.99 ? 1 : 0;
-            saved (i);
+            tell (i);
         }
         else if (page == jacks)
         {
             kept.to[i] = (Target) (((int) kept.to[i] + 1) % (int) Target::count);
             useAt[i] = ms + 500; // it starts half a second after the last click, so the ones clicked past never happen
-            changed = true;
         }
         else if (isEmpty())
         {
@@ -256,14 +255,13 @@ public:
                     if (page == outputs)
                     {
                         kept.pan[i] = standard.pan[i];
-                        saved (i);
+                        tell (i);
                     }
                     else
                     {
                         kept.amount[i] = standard.amount[i];
                         kept.to[i] = standard.to[i];
                         use (i);
-                        changed = true;
                     }
                 }
                 std::snprintf (flash, sizeof (flash), "%s RESET", pageNames[page]);
@@ -315,7 +313,6 @@ public:
     bool lamp (int i) const { return now.total > 0 && vol[i] > .01f; }
     bool recordLamp() const { return now.rec || now.waiting; }
     const Settings& settings() const { return kept; }
-    bool settingsChanged() { const bool c = changed; changed = false; return c; } // save them when this is true and the page is closed
     bool inSetup() const { return page != playing; }
     const State& state() const { return now; }
     const HeadSet& headSet (int i) const { return head[i]; }
@@ -402,7 +399,7 @@ private:
         c.set.to = job[i];
         oweHead[i] = ! looper.send (c);
     }
-    void saved (int i) { tell (i); changed = true; }
+    
 
     // Size stops at the whole loop. After a pause, turning on trims from the beginning instead.
     void resize (int i, double by, double ms)
@@ -751,7 +748,7 @@ private:
     double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, useAt[kHeads] = { -1, -1, -1, -1 }, since[kHeads] = {}, hand = -1e9, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1, began = -1;
     float vol[kHeads] = {}, bins[W] = {};
     bool oweHead[kHeads] = {}, oweVolume[kHeads] = {}, oweEffect[2] = {}, waits[kHeads] = {}, inUse[kHeads] = {};
-    bool useThreshold = false, zoomed = false, changed = false;
+    bool useThreshold = false, zoomed = false;
     int rate = 48000, decibels = -36, step = 0, page = 0, touched = 0, made = 0;
     char flash[32] = "";
     const char* mute = "";

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compiles core/Effects.h for the browser and puts it in index.html. Run it after changing the effects.
+# Compiles Effects.h for the browser and puts it in index.html. Run it after changing the effects.
 # Needs Zig, for its C++ compiler: brew install zig, or pip install ziglang.
 set -euo pipefail
 cd "$(dirname "$0")"
