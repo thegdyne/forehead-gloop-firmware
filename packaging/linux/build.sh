@@ -19,7 +19,7 @@ printf '#!/bin/sh\nexport LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/pipewire-0.3
 chmod 755 "$deb/usr/bin/$SLUG"
 cp -r "$made/VST3/$PRODUCT.vst3" "$deb/usr/lib/vst3/"
 cp packaging/icon.png "$deb/usr/share/icons/hicolor/512x512/apps/$SLUG.png"
-cat LICENSE plugin/art/OFL.txt > "$deb/usr/share/doc/$SLUG/copyright"
+cat plugin/NOTICES.txt LICENSE plugin/art/OFL.txt > "$deb/usr/share/doc/$SLUG/copyright"
 cat > "$deb/usr/share/applications/$SLUG.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application

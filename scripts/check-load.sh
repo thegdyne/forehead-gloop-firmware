@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # How hard would the real Gloop have to work? Plays a .bin on an imitation of the board, and says what share of the chip's time each
-# sound takes. Over 100% crackles. It fails if anything is over 85%, because it can be 12 out. gloop.sh runs this for every build.
+# sound takes. Over 100% crackles. It fails if anything is over 85%, because it is an estimate and usually reads low. gloop.sh runs this for every build.
 #   scripts/check-load.sh forehead some/file.bin
 # LIMIT=70 for another limit. ONLY="DEEP SPACE" for only the ones with that in their name.
 # A firmware says what to try in its own Load.h. Without one it is switched on, records and loops.

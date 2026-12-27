@@ -6,12 +6,15 @@ runs the original's, and runs any you make.
 ![Runr with ForeHead in it](docs/images/panel.jpg)
 
 - **Runr** is the panel, the screen and the sound. What they do is up to the firmware in it.
-- **ForeHead** is the firmware it opens with: one recording, four heads, everything on one screen.
+- **ForeHead** is the firmware it opens with: one recording, four heads, everything on one screen. It runs on a real Gloop too.
 
-For macOS (AU, VST3 and an app) and Linux (VST3 and an app). Free and open source. Unofficial: not made or supported by Cutlasses.
-**ForeHead doesn't run on a real Gloop yet.** That's next, so for now there is nothing here to flash.
+For macOS (AU, VST3 and an app) and Linux (VST3 and an app). Free and open source. **This is a beta.** Unofficial: not made or supported by Cutlasses.
 
-New to it? The [guide](docs/GUIDE.md) goes from first sound to what every part does.
+| I want to | Go to |
+|---|---|
+| Play it on a computer | [Install](#install), then the [guide](docs/GUIDE.md) |
+| Put ForeHead on my Gloop | [ForeHead's page](firmware/forehead/README.md) |
+| Make a firmware of my own | [Make your own](docs/MAKE-YOUR-OWN.md) |
 
 ## Install
 
@@ -28,7 +31,7 @@ browser instead, macOS will block them until you clear that.
 
 ### Linux (x86_64, glibc 2.38 or newer: Ubuntu 24.04, Mint 22, Fedora 40)
 
-From the [latest release](https://github.com/thegdyne/forehead-gloop-firmware/releases/latest):
+From the newest of the [releases](https://github.com/thegdyne/forehead-gloop-firmware/releases):
 
 - **Ubuntu and Mint:** install the `.deb`, which has the app and the VST3: `sudo apt install ./gloop-firmware-runr_0.1.0_amd64.deb`.
 - **Other systems, for Bitwig and the like:** unpack the VST3 into `~/.vst3`:
@@ -62,16 +65,10 @@ hardware test, `GloopTest.bin`, runs too, and is what the pots, jacks and button
 ```bash
 cp -r firmware/example firmware/mine
 scripts/make-firmware.sh mine
+scripts/gloop.sh mine
 ```
 
-Change `firmware/mine/TheFirmware.h`, make it again, and drop `build/firmware/mine.runr` on Runr. Making takes seconds and needs only a C++ compiler:
-Runr itself never has to be built again. The example is four tones, in one short file.
-
-[`runr/Firmware.h`](runr/Firmware.h) is the whole of what a firmware must do: sound in and out, what each knob and button does, the 128 x 64 screen, the lights.
-
-A `.runr` file is code that runs on your computer, like a plugin. Only open ones from people you trust. It runs on the kind of computer it was made on.
-
-ForeHead was sketched in the browser first, where a change takes minutes. That works well, and nothing here depends on it.
+The second line makes a file to drop on Runr. The third makes a `.bin` for a real Gloop, and checks it first. [Make your own](docs/MAKE-YOUR-OWN.md) goes through it.
 
 ## What is here
 
@@ -84,19 +81,19 @@ ForeHead was sketched in the browser first, where a change takes minutes. That w
 | `firmware/forehead/sketch/index.html` | ForeHead to play with. Download it and open it in a browser |
 | `firmware/forehead/match/` | Plays both the same way and compares every sample and every dot |
 | `plugin/` | Runr: AU, VST3 and an app of its own |
-| module | Next: the same folder made into a `.bin` for the Gloop |
+| `gloop/` | Joins a firmware to the real module, and the check that the chip can keep up |
 
 ## ForeHead
 
 One recording, four heads, everything on one screen. Each column of the panel is one head: a knob, a light and a volume.
 
 - **Turn** a silver knob to change its own head. **Click** any of them to step all four through Size, Position, Pitch and Direction.
-- **Record** starts and stops, by hand or when a sound is loud enough. **Hold Clear** for a second to empty it.
-- **The small button** goes to Jacks (what each CV input does: move something, play the head at a volt an octave, or trigger it), Outputs (A, B or both for each head), Colour, Space, and back.
-- **Colour, then Space,** the small button's third and fourth pages. Colour changes the sound of each head on its own: saturation, a crusher or one of three filters. Space comes after it and is shared: six reverbs, three delays and a pitch shifter. One of each at a time, with its own amount for each head.
-- Turning slowly on a short piece zooms the waveform in on it. It opens out again by itself.
+- **Record** starts and stops the recording, by hand or when a sound is loud enough. After that it turns looping off and on. **Hold Clear** for a second to empty it.
+- **The small button** goes to Jacks, Outputs, Colour, Space, and back.
+- **Fifteen effects.** Colour is saturation, a crusher or one of three filters. Space is one of six reverbs, three delays and a pitch shifter. One of each at a time, with its own amount for each head.
+- **Any jack can move any head,** or all of them: twelve jobs, among them a volt an octave and triggers.
 
-It plays the loop and nothing else: no live sound passes through.
+It plays the loop and nothing else: no live sound passes through. [ForeHead's page](firmware/forehead/README.md) has all of it, and how to put it on a Gloop.
 
 ## Build Runr
 
@@ -116,10 +113,10 @@ A DAW has no control voltages, so each jack has a test signal to stand in for on
 
 ## Check ForeHead against its sketch
 
-Needs node and a C++ compiler:
+Needs a C++ compiler, and fetches the rest:
 
 ```bash
-firmware/forehead/match/run.sh
+scripts/check-sketch.sh forehead
 ```
 
 ## Changing the effects
@@ -128,11 +125,16 @@ firmware/forehead/match/run.sh
 
 ## Release
 
-Set `VERSION`, the same version in `scripts/install-mac.sh`, and `CHANGELOG.md`, and commit. On the Mac, `LINUX=<user>@<workstation> scripts/release.sh`
-builds everything and makes a draft on GitHub; `scripts/release.sh --publish` puts it out.
+Set `VERSION`, the same version in `scripts/install-mac.sh`, and `CHANGELOG.md`, commit and push. On the Mac, `LINUX=<user>@<workstation> scripts/release.sh`
+builds and checks everything and makes a draft on GitHub, with the `.bin` left in Downloads to try. `scripts/release.sh --publish` puts that draft out, as a beta.
 
-## Licence
+## Licence and credits
 
-[AGPL-3.0](LICENSE). The screen's letters come from [libDaisy](https://github.com/electro-smith/libDaisy), copyright (c) 2019 Electrosmith, MIT.
+[AGPL-3.0](LICENSE). Made by Rumination Lab.
 
-Made by Rumination Lab.
+- [libDaisy](https://github.com/electro-smith/libDaisy), copyright (c) 2019 Electrosmith, MIT: the screen's letters, and what a `.bin` uses to work the module.
+- STMicroelectronics' drivers, Arm's CMSIS and the newlib C library are in a `.bin` too. [`gloop/NOTICES.txt`](gloop/NOTICES.txt) has their terms.
+- [JUCE](https://juce.com), AGPL-3.0: the plugin and the app.
+- [Barlow](https://github.com/jpt/barlow), SIL Open Font License: the panel's lettering.
+
+The Gloop is made by [Cutlasses](https://www.cutlasses.co.uk). Nothing of theirs is in this repo.

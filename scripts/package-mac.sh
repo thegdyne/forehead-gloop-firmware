@@ -29,6 +29,6 @@ for kind in "AU/$PRODUCT.component" "VST3/$PRODUCT.vst3" "Standalone/$PRODUCT.ap
   case "$(lipo -archs "$binary")" in "x86_64 arm64" | "arm64 x86_64") ;; *) echo "error: $kind isn't for both kinds of Mac" >&2; exit 1 ;; esac
   ! grep -q "runr-log.txt" "$binary" || { echo "error: $kind writes a log, which no release may" >&2; exit 1; }
 done
-cp LICENSE plugin/art/OFL.txt "$out/"
+cp LICENSE plugin/NOTICES.txt plugin/art/OFL.txt "$out/"
 (cd "$out" && zip -qry "$zip" .)
 echo "MAC READY: $zip"
