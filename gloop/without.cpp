@@ -3,7 +3,16 @@
 extern "C"
 {
 // pow() brings a table of its own, 5 KB with the code. These two are here already, and agree with it to 14 figures.
-double __wrap_pow (double a, double b) { return a == 0 ? (b == 0 ? 1 : 0) : std::exp (b * std::log (a)); }
+double __wrap_pow (double a, double b)
+{
+    if (b == 0) return 1;
+    if (a == 0) return b < 0 ? HUGE_VAL : 0;
+    const double size = std::exp (b * std::log (std::fabs (a)));
+    if (a > 0) return size;
+    const double half = b / 2; // below nothing, only whole powers have an answer, and the odd ones keep the sign
+    if (b != std::floor (b)) return NAN;
+    return half == std::floor (half) ? size : -size;
+}
 
 void __wrap_HAL_QSPI_IRQHandler (void*) {}
 void __wrap_HAL_PCD_IRQHandler (void*) {}
