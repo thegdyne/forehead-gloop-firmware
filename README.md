@@ -111,13 +111,14 @@ A DAW has no control voltages, so each jack has a test signal to stand in for on
 | Clear | CC 82 |
 | Setup, the small button | CC 83 |
 
-## Check ForeHead against its sketch
-
-Needs a C++ compiler, and fetches the rest:
+## Check a firmware
 
 ```bash
+scripts/check-behaviour.sh forehead
 scripts/check-sketch.sh forehead
 ```
+
+The first plays it as a hand would, and holds it to what [`BEHAVIOUR.md`](firmware/forehead/BEHAVIOUR.md) says. The second compares it with its sketch, sample by sample. Every build runs both. They need a C++ compiler, and fetch the rest. Changing something? [`CLAUDE.md`](CLAUDE.md) is the way of working, for people too.
 
 ## Changing the effects
 

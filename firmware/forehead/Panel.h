@@ -125,10 +125,10 @@ public:
                 flashAt = ms;
                 return;
             }
-            h.pos = keep (h.pos + by * (.001 / seconds + fast * .006), 0, 1 - h.z);
+            h.pos = keep (h.pos + (kRealKnobs ? travel (i, by, ms, 1) : by * (.001 / seconds + fast * .006)), 0, 1 - h.z);
         }
         else if (step == size)
-            resize (i, by * (.001 / seconds + fast * .045 * h.z));
+            resize (i, kRealKnobs ? travel (i, by, ms, .6 + .9 * h.z) : by * (.001 / seconds + fast * .045 * h.z));
         else if (step == direction)
         {
             if (const int n = steps (i, by / 10)) h.back = n < 0;
@@ -144,7 +144,7 @@ public:
         if (step == position)
         {
             if (hearAt[i] < 0) send (Command::hold, 0, i);
-            hearAt[i] = ms + 200;
+            hearAt[i] = ms + 550; // longer than between two counts of a knob turned slowly, or it would jump at each
         }
         tell (i);
     }
@@ -363,6 +363,11 @@ private:
     enum { playing, jacks, outputs, colour, space };
     enum { size, position, pitch, direction }; // the order a click goes through them
 
+#ifdef RUNR_MODULE
+    static constexpr bool kRealKnobs = true;
+#else
+    static constexpr bool kRealKnobs = false; // a mouse, or a MIDI controller
+#endif
     static constexpr double kLeast = .03; // the least of an effect there is, besides none
     static double keep (double v, double a, double b) { return std::min (b, std::max (a, v)); }
     bool isEmpty() const { return ! page && now.total <= 0 && ! now.rec; }
@@ -462,6 +467,18 @@ private:
         return false;
     }
     
+
+    // How far one move of the module's own knob goes, as a part of the loop. A mouse sends many small moves and this few big ones, so they
+    // can't share numbers. The speed is evened out, because no hand is. What it comes to is in BEHAVIOUR.md, and the build checks it.
+    double travel (int i, double by, double ms, double scale)
+    {
+        auto& p = pace[i];
+        if (ms - p.last > 700) p.speed = 1;
+        p.last = ms;
+        p.speed += (std::min (8., std::fabs (by)) - p.speed) * .35;
+        const double c = (p.speed - 1) / 7, counts = std::max (1., std::fabs (by) / 8);
+        return (by < 0 ? -counts : counts) * (.001 * p.speed * rate / now.total + scale * (.006 * c + .042 * c * c * c * c));
+    }
 
     // Size to the right is always longer. At the end of the loop the piece grows from its front instead, until it is the whole loop, and stops.
     void resize (int i, double by)
@@ -821,6 +838,7 @@ private:
     int goes[kHeads] = {}, lit = 0; // and to which head. lit is the jack being changed
     bool oweJack[kHeads] = {};
     Effect effect[2] = {};
+    struct { double speed = 1, last = -1e9; } pace[kHeads];
     bool growsBack[kHeads] = {}; // Size is moving its front, not its end
     struct { int i = -1, want = -1; double span = 0, k = 0, from = 0, drift = 0, at = -1e9, fast = -1e9; } lens;
     double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, useAt[kHeads] = { -1, -1, -1, -1 }, hand = -1e9, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1, began = -1;

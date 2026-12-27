@@ -40,15 +40,29 @@ A `.runr` file is code that runs on your computer, like a plugin, and only on th
 scripts/gloop.sh mine
 ```
 
-The same folder becomes a `.bin` for the Gloop. The first time, it fetches the compiler and [libDaisy](https://github.com/electro-smith/libDaisy), so that takes longer. Then it does three things:
+The same folder becomes a `.bin` for the Gloop. The first time, it fetches the compiler and [libDaisy](https://github.com/electro-smith/libDaisy), so that takes longer. Then it does four things:
 
-1. **Compares it with its sketch,** if it has one and a `match` folder like ForeHead's. ForeHead's also has [`hands.cpp`](../firmware/forehead/match/hands.cpp), which turns every knob on every page the way a hand does: turning one way never goes back on itself, it gets to both ends, and letting go changes nothing. Worth copying.
-2. **Makes the `.bin`,** and stops if it doesn't fit.
-3. **Plays it on an imitation of the board,** and works out how much of the processor each sound needs.
+1. **Plays it as a hand would,** and stops if it doesn't do what its `BEHAVIOUR.md` says. More on that below.
+2. **Compares it with its sketch,** if it has one and a `match` folder like ForeHead's.
+3. **Makes the `.bin`,** and stops if it doesn't fit.
+4. **Plays it on an imitation of the board,** and works out how much of the processor each sound needs.
 
 If all of that passes, `mine-gloop.bin` is in your Downloads folder, with a `.txt` of what was found. If anything fails there is no file to flash, and it says why.
 
 You can drop that `.bin` on Runr as well, to hear the very file before it goes anywhere near the module. Then flash it over USB, the same way as the Cutlasses firmware: [their page](https://github.com/cutlasses/GloopResources) has the instructions. The tool for it is Daisy's, the [web programmer](https://flash.daisy.audio).
+
+## Say what it does, and have it held to that
+
+A firmware grows, and something that worked quietly stops working. Ours did: a knob that was fine with a mouse went wrong on the real module, and every test passed, because no test knew what the knob was meant to do.
+
+So each firmware has a page, `BEHAVIOUR.md`, in plain words: how far half a turn of each knob goes, what happens at the ends, what each button does. Beside it, `behaviour/check.cpp` plays the firmware and measures it. The build stops if they disagree, if a line on the page isn't checked, or if something is checked that isn't on the page. It measures from outside, so it doesn't matter how the code is written.
+
+- **Start with the page.** Write what yours should do before you write the code.
+- **The example has one of each,** short enough to read in a minute: [the page](../firmware/example/BEHAVIOUR.md) and [the check](../firmware/example/behaviour/check.cpp). ForeHead's is [the full thing](../firmware/forehead/BEHAVIOUR.md).
+- **Run it as often as you like:** `scripts/check-behaviour.sh mine`. It takes seconds.
+- **Coding with an AI?** [`CLAUDE.md`](../CLAUDE.md) tells it to work this way.
+
+You can delete both files and carry on without them. The build only says that nobody has checked it.
 
 ## What the module is stricter about
 

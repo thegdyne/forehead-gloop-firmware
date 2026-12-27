@@ -2,7 +2,7 @@
 # Makes the firmware files, checks them, builds Runr on this Mac, installs the AU and VST3, and has Apple's auval look at the AU.
 #   scripts/build-mac.sh          for playing
 #   scripts/build-mac.sh --log    for a play test: writes runr-log.txt in Downloads. Never give that build to anyone
-# Needs Xcode's command line tools and cmake. It checks the C++ against the sketch first.
+# Needs Xcode's command line tools and cmake. It checks what the firmwares do first.
 set -euo pipefail
 PATH="$PATH:/opt/local/bin:/opt/homebrew/bin:/usr/local/bin"
 cd "$(dirname "$0")/.."
@@ -16,7 +16,8 @@ build=build/mac
 echo "==> 1 of 5: the firmware files"
 for f in firmware/*/; do scripts/make-firmware.sh "$(basename "$f")"; done
 
-echo "==> 2 of 5: ForeHead's C++ against its sketch"
+echo "==> 2 of 5: what each firmware does against its BEHAVIOUR.md, and ForeHead against its sketch"
+for f in firmware/*/; do scripts/check-behaviour.sh "$(basename "$f")"; done
 scripts/check-sketch.sh forehead
 
 echo "==> 3 of 5: Runr's own check (the first build fetches JUCE and takes a few minutes)"
