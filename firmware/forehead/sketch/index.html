@@ -92,7 +92,7 @@ function makeEngine(rate,maxSec){
  let fx=null;const effects=[{type:0,len:.5},{type:2,len:.5}],moved=[.5,.5],lanes=n=>Array.from({length:n},()=>new Float32Array(128)),raw=lanes(4),own=lanes(4),loud=lanes(4),wetIn=lanes(2),wetOut=lanes(2),turned=[0,0,0,0]; // Colour, then Space
  const NOTES=[0,3,7,12,10,7,5,-5]; // semitones, as a sequencer would send them at a volt an octave
  const jacks=["off","off","off","off"],sig=[0,0,0,0],one=[0,0,0,0],high=[0,0,0,0],jk=[0,1,2,3].map(i=>({to:"pos",head:i,amt:.15})); // what each jack does, to which head (4 is all of them), and how far. one: what is left of a single trigger, in 32 samples
- const heads=[0,1,2,3].map(()=>({pos:0,z:1,pitch:0,rev:false,on:false,vol:0,g:0,active:false,at:0,start:0,end:0,step:1,fade:1,whole:true,leaving:false,la:0,fl:0,fn:1,ask:false,held:false,bk:false,hs:0,he:0,dir:1,once:false,pan:0,l:1,r:1,lt:1,rt:1,fx:0,s:0,d:1,colour:0,c:0,send:0,dry:1}));
+ const heads=[0,1,2,3].map(()=>({now:{},pos:0,z:1,pitch:0,rev:false,on:false,vol:0,g:0,active:false,at:0,start:0,end:0,step:1,fade:1,whole:true,leaving:false,la:0,fl:0,fn:1,ask:false,held:false,bk:false,hs:0,he:0,dir:1,once:false,pan:0,l:1,r:1,lt:1,rt:1,fx:0,s:0,d:1,colour:0,c:0,send:0,dry:1}));
  const gainOf=v=>v<.5?Math.pow(2*v,1.6):Math.pow(4,2*v-1);let auto=1,roof=9;const hold=x=>{const a=Math.abs(x),k=roof*.75;return a<=k?x:Math.sign(x)*(k+(roof-k)*Math.tanh((a-k)/(roof-k)))};
  const hist=new Uint32Array(120),VOICE=.6;
  const count=p=>{hist[Math.max(0,Math.min(119,Math.floor(120+20*Math.log10(Math.max(p,1e-6))/.75)))]++;};
@@ -105,10 +105,13 @@ function makeEngine(rate,maxSec){
  function signals(sec){time+=sec;for(let k=0;k<4;k++){const s=sec*.6/4,x=L[0],y=L[1],z=L[2];L=[x+10*(y-x)*s,y+(x*(28-z)-y)*s,z+(x*y-8/3*z)*s]}
   const xy=L[0]*L[1],q=[L[0]/20,L[1]/26,(L[2]-25)/20,(xy/Math.sqrt(Math.abs(xy)+9)-5.4)/12];
   for(let j=0;j<4;j++){const k=jacks[j];sig[j]=k[0]==="s"?Math.sin(time*(.8+.17*j)+j*1.6)*(k==="slow2"?.2:1):k[0]==="c"?cl(q[j],-1,1)*(k==="chaos2"?.2:1):k==="fast"?Math.sin(time*2*Math.PI*(17+3*j)):k==="notes"?NOTES[Math.floor(time*2+j)%8]/60:k==="trig"?((time*(1+.25*j))%1<.02?1:0):0;if(one[j]>0){one[j]--;sig[j]=1}}}
- function aim(h){if(!len)return;const i=heads.indexOf(h),least=Math.min(len,256);
-  let pos=h.pos,z=h.z,pitch=h.pitch,wet=h.fx,vol=h.vol;h.colour=h.tint||0;h.gain=gainOf(h.vol);let pan=h.pan;
+ // Where a head's knobs are, with what the jacks do to them. The sound uses it, and so does the screen.
+ function jacked(h){const i=heads.indexOf(h),n=h.now,small=len?Math.min(len,256)/len:0;
+  let pos=h.pos,z=h.z,pitch=h.pitch,wet=h.fx,vol=h.vol,colour=h.tint||0,pan=h.pan;
   for(let j=0;j<4;j++){const q=jk[j],m=q.amt*sig[j];if(q.head!==i&&q.head!==4||!m&&q.to!=="oct")continue;
-   if(q.to==="pos")pos=fold(pos+m,0,1-z);else if(q.to==="size")z=cl(z*Math.pow(2,m*4),least/len,1-pos);else if(q.to==="pitch")pitch=cl(pitch+24*m,-24,24);else if(q.to==="oct")pitch=cl(pitch+60*sig[j],-48,48);else if(q.to==="vol")h.gain=gainOf(cl(vol=cl(vol+m,0,1),0,1));else if(q.to==="pan")pan=cl(pan+2*m,-1,1);else if(q.to==="samt")wet=cl(wet+m,0,1);else if(q.to==="camt")h.colour=cl(h.colour+m,0,1)}
+   if(q.to==="pos")pos=fold(pos+m,0,1-z);else if(q.to==="size")z=cl(z*Math.pow(2,m*4),small,1-pos);else if(q.to==="pitch")pitch=cl(pitch+24*m,-24,24);else if(q.to==="oct")pitch=cl(pitch+60*sig[j],-48,48);else if(q.to==="vol")vol=cl(vol+m,0,1);else if(q.to==="pan")pan=cl(pan+2*m,-1,1);else if(q.to==="samt")wet=cl(wet+m,0,1);else if(q.to==="camt")colour=cl(colour+m,0,1)}
+  n.pos=pos;n.z=z;n.pitch=pitch;n.vol=vol;n.pan=pan;n.wet=wet;n.colour=colour;return n}
+ function aim(h){if(!len)return;const least=Math.min(len,256),{pos,z,pitch,vol,pan,wet,colour}=jacked(h);h.colour=colour;h.gain=gainOf(vol);
   {const x=(pan+1)*Math.PI/4;h.lt=pan?Math.cos(x)*Math.SQRT2:1;h.rt=pan?Math.sin(x)*Math.SQRT2:1}
   h.send=Math.pow(Math.min(1,2*wet),1.5);h.dry=wet>.5&&fx?Math.cos((2*wet-1)*Math.PI/2):1; // up to half, the effect is added; from there the dry sound goes
   const sp=Math.pow(2,pitch/12);h.start=cl(Math.round(pos*len),0,len-least);h.end=cl(h.start+Math.round(z*len),h.start+least,len);h.step=sp*h.dir;h.whole=h.start<=0&&h.end>=len;h.fade=Math.max(1,Math.floor(Math.min((h.end-h.start)/(2*sp),FADE,(M-4)/sp)))}
@@ -197,7 +200,7 @@ function makeEngine(rate,maxSec){
     if(z&&span/W<2*PK){const f=Math.max(0,Math.floor(from+b*span/W)),e=Math.min(len,Math.floor(from+(b+1)*span/W));for(let k=f;k<e;k++){const v=Math.abs(buf[M+k]);if(v>m)m=v}}
     else{const c=Math.ceil(total/PK),f=Math.floor(from/PK+b*span/PK/W),e=Math.min(c,Math.max(f+1,Math.floor(from/PK+(b+1)*span/PK/W)));for(let k=f;k<e;k++)if(peaks[k]>m)m=peaks[k]}
     bins[b]=m/shown}
-   return{moved:moved.slice(),left:(MAX-recorded)/rate,sig:sig.slice(),rec,waiting,fired,level,total,note,made,bins:bins.slice(),from,span,zoom:z,auto,set:heads.map(h=>({pos:h.pos,z:h.z})),heads:heads.map(h=>({start:h.start,end:h.end,at:h.at,on:h.on,playing:h.active}))}}}}
+   return{moved:moved.slice(),left:(MAX-recorded)/rate,sig:sig.slice(),rec,waiting,fired,level,total,note,made,bins:bins.slice(),from,span,zoom:z,auto,set:heads.map(h=>({pos:h.pos,z:h.z})),heads:heads.map(h=>({start:h.start,end:h.end,at:h.at,on:h.on,playing:h.active,now:{...jacked(h),rev:h.bk}}))}}}}
 
 // The effects are Effects.h, compiled: the same ones the plugin and the module get. build-effects.sh puts them in this page.
 function makeFx(rate,bytes){const program=new WebAssembly.Module(bytes),need={};for(const i of WebAssembly.Module.imports(program))(need[i.module]??={})[i.name]=()=>0;
@@ -251,7 +254,10 @@ const sits=x=>[,,[18000*Math.pow(150/18000,x)],[20*Math.pow(125,x)],[18000*Math.
 const thing=q=>q?S.fx[1].type<6?"LENGTH":"TIME":["DRIVE","RATE"][S.fx[0].type]||"RESONANCE",AMT=["colour","fx"];
 const ready=()=>view.total&&!view.rec,lev=()=>!setup&&!view.total&&!view.rec;
 const least=()=>Math.min(1,LEAST/Math.max(LEAST,view.total));
-const word=i=>{const h=S.h[i],L=secs();return mode===0?tell(h.pos*L):mode===1?tell(h.z*L):mode===2?cents(h.pitch):h.rev?"BACKWARD":"FORWARD"};
+// What a head's knobs are set to, or where a jack has them just now.
+const on=(i,...kinds)=>S.set.some((t,j)=>kinds.includes(to[j].to)&&(to[j].head===i||to[j].head===4)&&S.jack[j]!=="off"&&(to[j].to==="oct"||to[j].to==="dir"||Math.abs(t.amt)>=.02));
+const nowAt=i=>{const h=S.h[i],n=view.heads[i].now;return{pos:on(i,"pos")?n.pos:h.pos,z:on(i,"pos","size")?n.z:h.z,pitch:on(i,"pitch","oct")?Math.round(n.pitch):h.pitch,rev:on(i,"dir")?n.rev:h.rev,pan:on(i,"pan")?n.pan:h.pan,colour:on(i,"camt")?n.colour:h.colour,fx:on(i,"samt")?n.wet:h.fx}};
+const word=i=>{const h=nowAt(i),L=secs();return mode===0?tell(h.pos*L):mode===1?tell(h.z*L):mode===2?cents(h.pitch):h.rev?"BACKWARD":"FORWARD"};
 const show=()=>{const L=secs()||1;S.h.forEach((h,i)=>{const e=$("e"+i);e.setAttribute("aria-label",setup===1?["Which jack","What it does","Which head","How much"][i]:setup===2?names[i]+" output":setup>2?(q=>S.fx[q].part?["",["Colour","Space"][q],thing(q)[0]+thing(q).slice(1).toLowerCase()][S.fx[q].part]:names[i]+[" colour"," into the space"][q])(setup-3):lev()?"Recording level":names[i]+" "+MODES[mode].toLowerCase());
   e.setAttribute("aria-valuenow",setup===1?(q=>[S.jack1+1,TO.indexOf(q.to),q.head+1,Math.round(q.amt*100)][i])(S.set[S.jack1]):setup===2?Math.round(h.pan*100):setup>2?(f=>Math.round([h[AMT[setup-3]]*100,f.type,f.len[f.type]*100][f.part]))(S.fx[setup-3]):lev()?S.db:+[h.pos*L,h.z*L,h.pitch,h.rev?-1:1][mode].toFixed(3));e.setAttribute("aria-valuetext",setup===1?(q=>["jack "+(S.jack1+1),FULL[q.to].toLowerCase(),whom(q).toLowerCase(),Math.round(q.amt*100)+"%"][i])(S.set[S.jack1]):setup===2?where(h.pan).join(" ").trim().toLowerCase():setup>2?(q=>[!q&&h.colour>=.005&&sits(h.colour)?sits(h.colour).reverse().join(" to ")+" hertz":Math.round(h[AMT[q]]*100)+"%",FX[q][S.fx[q].type].toLowerCase(),long(q).toLowerCase()][S.fx[q].part])(setup-3):lev()?(S.on?"starts at "+S.db+" dB":"manual, starts on the press"):[(h.pos*L).toFixed(3)+" seconds",(h.z*L).toFixed(3)+" seconds",cents(h.pitch)+" semitones",h.rev?"backward":"forward"][mode]);
   e.querySelector("g").setAttribute("transform",`rotate(${angle[i]})`);
@@ -368,11 +374,11 @@ function draw(){const v=view,now=performance.now(),WW=128;px.fill(0);if(began<0)
    if(near){const x=Math.floor(X(v.from));box(x,42,Math.max(3,Math.round(v.span/v.total*WW)),1)}}
   v.heads.forEach((o,i)=>{const y=44+i*5,[a,b]=edge(o),p=clamp(Math.floor(X(o.at)),a,b-1);for(let x=0;x<WW;x+=4)dot(x,y+1);
    if(S.vol[i]>.01){box(a,y,b-a,3);if(o.playing){if(b-a>4)box(p,y,1,3,0);dot(p,y-1);dot(p,y+3)}}else{box(a,y,b-a,3);if(b-a>2)box(a+1,y+1,b-a-2,1,0)}
-   if(S.h[i].colour>.01)for(let x=a+1;x<b;x+=2)dot(x,y,0);if(S.h[i].fx>.01)for(let x=a+1;x<b;x+=2)dot(x,y+2,0)})}
+   const h=nowAt(i);if(h.colour>.01)for(let x=a+1;x<b;x+=2)dot(x,y,0);if(h.fx>.01)for(let x=a+1;x<b;x+=2)dot(x,y+2,0)})}
  if(setup){px.fill(0);if(msg){text(msg,0,0);if(held>.15)box(40,1,88*held,5)}else{text(["","JACKS","OUTPUTS","COLOUR","SPACE"][setup],1,0);{const t=v.rec?"REC "+tell(L):v.waiting?"WAITING":v.fired?"LOOP OFF":setup+"/4";text(t,127-t.length*6,0)};flip(0,0,128,8)}if(setup>2){const q=setup-3,f=S.fx[q],n=FX[q][f.type],l=thing(q)+" "+long(q);
    text(n,2,11,2);text(l,2,29);if(f.part===1)flip(0,10,n.length*12+2,17);if(f.part===2)flip(0,28,l.length*6+3,9);
-   S.h.forEach((h,i)=>{const x=i*32+1,v=h[AMT[q]],p=Math.round(v*100),f=!q&&p>0?sits(v):null,t=p<1?"OFF":f?f[f.length-1]:p+"%";if(f&&f[1])text(f[0],x+Math.floor((30-f[0].length*6)/2),42);else{box(x,42,29,8);box(x+1,43,27,6,0);box(x+2,44,Math.round(v*25),4)}text(t,x+Math.floor((30-t.length*6)/2),54)});if(f.part===0)flip(0,40,128,24)}
-  else if(setup===2)S.h.forEach((h,i)=>{const x=i*32,mid=t=>x+Math.floor((31-t.length*6)/2)+1,[w,n]=where(h.pan),l=Math.round(h.pan*14);
+   S.h.forEach((_,i)=>{const h=nowAt(i),x=i*32+1,v=h[AMT[q]],p=Math.round(v*100),f=!q&&p>0?sits(v):null,t=p<1?"OFF":f?f[f.length-1]:p+"%";if(f&&f[1])text(f[0],x+Math.floor((30-f[0].length*6)/2),42);else{box(x,42,29,8);box(x+1,43,27,6,0);box(x+2,44,Math.round(v*25),4)}text(t,x+Math.floor((30-t.length*6)/2),54)});if(f.part===0)flip(0,40,128,24)}
+  else if(setup===2)S.h.forEach((_,i)=>{const h=nowAt(i),x=i*32,mid=t=>x+Math.floor((31-t.length*6)/2)+1,[w,n]=where(h.pan),l=Math.round(h.pan*14);
   text(String(i+1),mid("1"),11);text(w,mid(w),22);for(let k=1;k<31;k+=3)dot(x+k,39);box(x+15,34,1,11);box(x+15+l-2,36,5,7);text(n,mid(n),52)});
   else{const mid=(t,c)=>c*32+Math.floor((31-t.length*6)/2)+1,amt=q=>q.to==="oct"?"1V":q.to==="dir"?"GATE":q.to==="trig"?"START":(a=>(a>0?"+":"")+Math.round(a*100))(Math.abs(q.amt)<.02?0:q.amt);
    if(!msg){box(0,0,128,9,0);["JACK","DOES","HEAD","BY"].forEach((t,c)=>text(t,mid(t,c),0))}
