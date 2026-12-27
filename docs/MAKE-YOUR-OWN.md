@@ -46,7 +46,7 @@ The same folder becomes a `.bin` for the Gloop. The first time, it fetches the c
 
 If all of that passes, `mine-gloop.bin` is in your Downloads folder, with a `.txt` of what was found. If anything fails there is no file to flash, and it says why.
 
-You can drop that `.bin` on Runr as well, to hear the very file before it goes anywhere near the module. Then flash it over USB, the same way as the Cutlasses firmware.
+You can drop that `.bin` on Runr as well, to hear the very file before it goes anywhere near the module. Then flash it over USB, the same way as the Cutlasses firmware: [their page](https://github.com/cutlasses/GloopResources) has the instructions.
 
 ## What the module is stricter about
 

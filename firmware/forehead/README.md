@@ -7,7 +7,7 @@ One recording, four heads, and everything you need while playing on one screen. 
 ## Putting it on
 
 1. Download `forehead-gloop.bin` from the newest of the [releases](https://github.com/thegdyne/forehead-gloop-firmware/releases).
-2. Flash it over USB, the same way as the Cutlasses firmware. The original goes back on the same way.
+2. Flash it over USB, the same way as the Cutlasses firmware. [Their page](https://github.com/cutlasses/GloopResources) has the instructions, and the original files. The original goes back on the same way.
 
 Your settings and calibration are left alone. ForeHead only writes to the last 4 KB of the storage chip, and the original, versions 1.3.0 and 1.4.0, was only seen to use the first 8 KB.
 
