@@ -46,7 +46,7 @@ Pitch changes how fast a head reads, so lower is also slower.
 
 **Try it:** make head 1 whole again (**Position** fully left, then **Size** fully right). Set head 2 to one word. Put head 3 on the same word with **Pitch** at **-12**, an octave down, and head 4 on a breath, backwards.
 
-**Size** has a second half. Turning right, it stops when the piece reaches the end of the recording. Pause, then keep turning right, and it trims from the front instead, so the piece closes in on the end.
+**Size** to the right is always longer. If the piece reaches the end of the recording, keep turning and it grows from its front instead, until it is the whole loop. That moves its start, so turning back left shortens it from there.
 
 ## The Setup button
 

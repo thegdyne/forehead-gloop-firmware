@@ -70,6 +70,26 @@ int main (int argc, char** argv)
     say (juce::exactlyEqual (two.pos, deaf.pos), "it takes no notice of another MIDI channel");
     channel (10);
 
+    // A hand on a real knob lets go and takes hold again, so there is a rest between twists
+    const auto four = [&] { forehead::HeadSet f; inside ([&] (auto& p) { f = p.headSet (3); }); return f; };
+    const auto twist = [&] (int by) { for (int k = 0; k < 10; ++k) { send (cc::knob + 3, by); play (.03, false); } play (.4, false); };
+    bool longer = true;
+    for (int k = 0; k < 10; ++k)
+    {
+        const double was = four().z;
+        twist (9);
+        longer = longer && four().z >= was;
+    }
+    say (longer && four().z > .9999 && four().pos < .0001, "Size to the right only ever gets longer, up to the whole loop");
+    bool shorter = true;
+    for (int k = 0; k < 10; ++k)
+    {
+        const double was = four().z;
+        twist (119);
+        shorter = shorter && four().z <= was;
+    }
+    say (shorter && four().z < .01, "and to the left only shorter");
+
     press (cc::press + 1); // Size to Position
     look();
     const auto before = two;

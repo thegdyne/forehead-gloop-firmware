@@ -116,7 +116,7 @@ public:
 
         auto& h = head[i];
         const double seconds = now.total / rate, fast = std::pow (std::min (1., std::fabs (by) / 8), 2), was = h.pos;
-        if (step != size) edge[i].trimming = false;
+        if (step != size) growsBack[i] = false;
         if (step == position)
         {
             if (h.z > .9999)
@@ -128,7 +128,7 @@ public:
             h.pos = keep (h.pos + by * (.001 / seconds + fast * .006), 0, 1 - h.z);
         }
         else if (step == size)
-            resize (i, by * (.001 / seconds + fast * .045 * h.z), ms);
+            resize (i, by * (.001 / seconds + fast * .045 * h.z));
         else if (step == direction)
         {
             if (const int n = steps (i, by / 10)) h.back = n < 0;
@@ -214,8 +214,8 @@ public:
 
     // What one knob has set, to put back when a press nudged it.
     struct Effect { int type, part; double setting[Space::count]; };
-    struct Knobful { HeadSet head; Settings kept; int decibels, stopped; bool trimming; Effect effect[2]; };
-    Knobful copy (int i) const { return { head[i], kept, decibels, edge[i].stopped, edge[i].trimming, { effect[0], effect[1] } }; }
+    struct Knobful { HeadSet head; Settings kept; int decibels; bool growsBack; Effect effect[2]; };
+    Knobful copy (int i) const { return { head[i], kept, decibels, growsBack[i], { effect[0], effect[1] } }; }
     void restore (int i, const Knobful& k)
     {
         for (int q = 0; q < 2; ++q)
@@ -230,8 +230,7 @@ public:
         std::copy_n (k.kept.aim, kHeads, kept.aim);
         for (int j = 0; j < kHeads; ++j) use (j);
         decibels = k.decibels;
-        edge[i].stopped = k.stopped;
-        edge[i].trimming = k.trimming;
+        growsBack[i] = k.growsBack;
         hearAt[i] = -1;
         tell (i);
         send (Command::hear, -1, i);
@@ -321,7 +320,7 @@ public:
                 head[i].z = now.set[i].z;
                 head[i].pitch = 0;
                 head[i].back = false;
-                edge[i].trimming = false;
+                growsBack[i] = false;
             }
             touched = step = 0;
         }
@@ -459,38 +458,15 @@ private:
     }
     
 
-    // Size stops at the whole loop. After a pause, turning on trims from the beginning instead.
-    void resize (int i, double by, double ms)
+    // Size to the right is always longer. At the end of the loop the piece grows from its front instead, until it is the whole loop, and stops.
+    void resize (int i, double by)
     {
         auto& h = head[i];
-        auto& k = edge[i];
         const double least = std::min (1., 256 / std::max (256., now.total));
-        if (ms - k.last > 300) k.stopped = 0;
-        k.last = ms;
-        const int way = (by > 0) - (by < 0);
-        if (k.stopped && way == k.stopped) return;
-        if (! k.trimming)
-        {
-            if (by > 0 && h.pos + h.z >= 1 - 1e-9)
-            {
-                k.trimming = true;
-                k.base = h.pos;
-            }
-            else
-            {
-                h.z = keep (h.z + by, least, 1 - h.pos);
-                if (by > 0 && h.pos + h.z >= 1 - 1e-9) k.stopped = 1;
-                return;
-            }
-        }
-        const double end = h.pos + h.z, p = keep (h.pos + by, k.base, end - least);
-        h.pos = p;
-        h.z = end - p;
-        if (by < 0 && p <= k.base)
-        {
-            k.trimming = false;
-            k.stopped = -1;
-        }
+        h.z = keep (h.z + by, least, 1);
+        const double furthest = 1 - h.z;
+        growsBack[i] = h.pos > furthest;
+        if (growsBack[i]) h.pos = furthest;
     }
 
     // ---- the zoom. A piece keeps its place on the screen, so nothing jumps, and a fast spin stays on the whole loop.
@@ -533,8 +509,7 @@ private:
                 }
                 else if (step == size && ! moved) // the picture holds still and only the edge moves, until it has to widen or close in
                 {
-                    const bool trimming = edge[z.i].trimming;
-                    const double fix = trimming ? b : a, g = (fix - z.from) / z.span;
+                    const double fix = growsBack[z.i] ? b : a, g = (fix - z.from) / z.span;
                     double n = keep (z.span, std::max (w / .75, low), std::max (w / .08, low));
                     if (fix == a && b < T - 1) n = std::max (n, w / std::max (.05, .97 - g));
                     if (fix == b) n = std::max (n, w / std::max (.05, g));
@@ -841,7 +816,7 @@ private:
     int goes[kHeads] = {}, lit = 0; // and to which head. lit is the jack being changed
     bool oweJack[kHeads] = {};
     Effect effect[2] = {};
-    struct { double last = -1e9, base = 0; int stopped = 0; bool trimming = false; } edge[kHeads];
+    bool growsBack[kHeads] = {}; // Size is moving its front, not its end
     struct { int i = -1, want = -1; double span = 0, k = 0, from = 0, drift = 0, at = -1e9, fast = -1e9; } lens;
     double part[kHeads] = {}, hearAt[kHeads] = { -1, -1, -1, -1 }, useAt[kHeads] = { -1, -1, -1, -1 }, hand = -1e9, zoomFrom = 0, zoomSpan = 0, last = 0, flashAt = -1e9, clearSince = -1, began = -1;
     float vol[kHeads] = {}, bins[W] = {};
