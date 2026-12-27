@@ -429,6 +429,27 @@ private:
     }
     static int around (int v, int n) { return (v % n + n) % n; }
     static bool plain (Target t) { return t == Target::volts || t == Target::direction || t == Target::trigger; } // it has no amount to set
+    bool alive (int j) const { return inUse[j] || now.jack[j] != 0; } // the module can't tell if there is a cable, only that something is coming in
+    bool moved (int i, Target a, Target b) const // is a jack moving one of these on that head just now?
+    {
+        for (int j = 0; j < kHeads; ++j)
+            if ((job[j] == a || job[j] == b) && (goes[j] == i || goes[j] == kHeads) && alive (j) && (plain (job[j]) || amountOf (j) != 0)) return true;
+        return false;
+    }
+    HeadSet shownSet (int i) const // what a head's knobs are set to, or where a jack has them just now. The screen shows this
+    {
+        auto h = head[i];
+        const auto& j = now.jacked[i];
+        h.pan = kept.pan[i];
+        if (moved (i, Target::pos, Target::pos)) h.pos = j.pos;
+        if (moved (i, Target::pos, Target::size)) h.z = j.z;
+        if (moved (i, Target::pitch, Target::volts)) h.pitch = nearest (j.pitch);
+        if (moved (i, Target::direction, Target::direction)) h.back = j.back;
+        if (moved (i, Target::pan, Target::pan)) h.pan = j.pan;
+        if (moved (i, Target::colour, Target::colour)) h.colour = j.colour;
+        if (moved (i, Target::space, Target::space)) h.space = j.space;
+        return h;
+    }
     double amountOf (int j) const { return std::fabs (kept.amount[j]) < .02 ? 0 : kept.amount[j]; }
     bool worked (int i, Target a, Target b, bool moving) const // is a jack doing one of these to that head?
     {
@@ -583,7 +604,7 @@ private:
             static const char* const names[] = { "SIZE", "POSITION", "PITCH", "DIRECTION" };
             std::snprintf (t, sizeof (t), "%s %d", names[step], touched + 1);
             text (t, 1, 0);
-            const auto& h = head[touched];
+            const auto h = shownSet (touched);
             if (step == direction) std::snprintf (t, sizeof (t), h.back ? "BACKWARD" : "FORWARD");
             else if (step == pitch) std::snprintf (t, sizeof (t), h.pitch > 0 ? "+%d" : "%d", h.pitch);
             else time ((step == position ? h.pos : h.z) * seconds, t, sizeof (t));
@@ -652,9 +673,10 @@ private:
                 dot (p, y + 3);
             }
             else if (vol[i] <= .01f && b - a > 2) box (a + 1, y + 1, b - a - 2, 1, 0); // hollow: turned down
-            if (head[i].colour > .01) // teeth along the top for Colour, and along the bottom for Space
+            const auto h = shownSet (i);
+            if (h.colour > .01) // teeth along the top for Colour, and along the bottom for Space
                 for (int x = a + 1; x < b; x += 2) dot (x, y, 0);
-            if (head[i].space > .01)
+            if (h.space > .01)
                 for (int x = a + 1; x < b; x += 2) dot (x, y + 2, 0);
         }
     }
@@ -692,7 +714,7 @@ private:
             middle (t, i, 11);
             for (int k = 1; k < 31; k += 3) dot (x + k, 39);
             box (x + 15, 34, 1, 11);
-            const double p = kept.pan[i];
+            const double p = shownSet (i).pan;
             const int n = nearest (std::fabs (p) * 100);
             middle (n < 2 ? "BOTH" : p < 0 ? "A" : "B", i, 22);
             box (x + 15 + nearest (p * 14) - 2, 36, 5, 7);
@@ -739,7 +761,7 @@ private:
             box (63, 48, 1, 5);
             if (l) box (l > 0 ? 64 : 64 + l, 49, std::abs (l), 3);
         }
-        if ((fixed || a != 0) && inUse[lit]) box (63 + nearest (now.jack[lit] * (fixed ? 1 : a) * 61) - 1, 47, 3, 7);
+        if ((fixed || a != 0) && alive (lit)) box (63 + nearest (now.jack[lit] * (fixed ? 1 : a) * 61) - 1, 47, 3, 7);
         if (now.rec)
         {
             std::memcpy (t, "REC ", 4);
@@ -770,7 +792,7 @@ private:
 
         bool moving = false; // a jack is on the setting
         for (int i = 0; i < kHeads; ++i)
-            moving = moving || (job[i] == (q ? Target::spaceSetting : Target::colourSetting) && std::fabs (kept.amount[i]) >= .02 && inUse[i]);
+            moving = moving || (job[i] == (q ? Target::spaceSetting : Target::colourSetting) && std::fabs (kept.amount[i]) >= .02 && alive (i));
         const double x = moving ? now.setting[q] : f.setting[f.type];
         const char* what = "LENGTH";
         if (q ? f.type < Space::delay : f.type != Colour::crushing) std::snprintf (v, sizeof (v), "%d%%", nearest (x * 100));
@@ -787,7 +809,8 @@ private:
         for (int i = 0; i < kHeads; ++i)
         {
             const int left = i * 32 + 1;
-            const double much = q ? head[i].space : head[i].colour;
+            const auto h = shownSet (i);
+            const double much = q ? h.space : h.colour;
             const int p = nearest (much * 100);
             const auto centred = [&] (const char* s, int y) { text (s, left + (int) std::floor ((30 - (int) std::strlen (s) * 6) / 2.), y); };
             double low = 0, high = 0;

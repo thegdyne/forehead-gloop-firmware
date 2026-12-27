@@ -246,7 +246,7 @@ const angle=[0,0,0,0],part=[0,0,0,0];
 const steps=(i,d)=>{part[i]+=d;const n=Math.trunc(part[i]);part[i]-=n;return n};
 const cents=p=>(p>0?"+":"")+p;
 const where=p=>{const n=Math.round(Math.abs(p)*100);return n<2?["BOTH",""]:[p<0?"A":"B",n>99?"ONLY":n+"%"]};
-const moving=q=>S.set.some((t,i)=>to[i].to===(q?"sset":"cset")&&Math.abs(t.amt)>=.02&&S.jack[i]!=="off");
+const moving=q=>S.set.some((t,i)=>to[i].to===(q?"sset":"cset")&&Math.abs(t.amt)>=.02&&alive(i));
 const long=q=>{const k=S.fx[q].type,l=moving(q)?view.moved[q]:S.fx[q].len[k];if(!q){if(k!==1)return Math.round(l*100)+"%";const f=500*Math.pow(88.2,l);return f<1000?Math.round(f)+"HZ":(f/1000).toFixed(1)+"KHZ"}return k<6?Math.round(l*100)+"%":Math.round((k<9?.06:.02)*Math.pow(20,l)*1000)+"MS"};
 const hz=f=>f<1000?String(Math.round(f)):(f/1000).toFixed(f<9950?1:0)+"K";
 // Where a filter sits when it is turned up this far, as in Filter.h.
@@ -255,7 +255,8 @@ const thing=q=>q?S.fx[1].type<6?"LENGTH":"TIME":["DRIVE","RATE"][S.fx[0].type]||
 const ready=()=>view.total&&!view.rec,lev=()=>!setup&&!view.total&&!view.rec;
 const least=()=>Math.min(1,LEAST/Math.max(LEAST,view.total));
 // What a head's knobs are set to, or where a jack has them just now.
-const on=(i,...kinds)=>S.set.some((t,j)=>kinds.includes(to[j].to)&&(to[j].head===i||to[j].head===4)&&S.jack[j]!=="off"&&(to[j].to==="oct"||to[j].to==="dir"||Math.abs(t.amt)>=.02));
+const alive=j=>S.jack[j]!=="off"||!!view.sig[j]; // the module can't tell if there is a cable, only that something is coming in
+const on=(i,...kinds)=>S.set.some((t,j)=>kinds.includes(to[j].to)&&(to[j].head===i||to[j].head===4)&&alive(j)&&(to[j].to==="oct"||to[j].to==="dir"||Math.abs(t.amt)>=.02));
 const nowAt=i=>{const h=S.h[i],n=view.heads[i].now;return{pos:on(i,"pos")?n.pos:h.pos,z:on(i,"pos","size")?n.z:h.z,pitch:on(i,"pitch","oct")?Math.round(n.pitch):h.pitch,rev:on(i,"dir")?n.rev:h.rev,pan:on(i,"pan")?n.pan:h.pan,colour:on(i,"camt")?n.colour:h.colour,fx:on(i,"samt")?n.wet:h.fx}};
 const word=i=>{const h=nowAt(i),L=secs();return mode===0?tell(h.pos*L):mode===1?tell(h.z*L):mode===2?cents(h.pitch):h.rev?"BACKWARD":"FORWARD"};
 const show=()=>{const L=secs()||1;S.h.forEach((h,i)=>{const e=$("e"+i);e.setAttribute("aria-label",setup===1?["Which jack","What it does","Which head","How much"][i]:setup===2?names[i]+" output":setup>2?(q=>S.fx[q].part?["",["Colour","Space"][q],thing(q)[0]+thing(q).slice(1).toLowerCase()][S.fx[q].part]:names[i]+[" colour"," into the space"][q])(setup-3):lev()?"Recording level":names[i]+" "+MODES[mode].toLowerCase());
@@ -384,7 +385,7 @@ function draw(){const v=view,now=performance.now(),WW=128;px.fill(0);if(began<0)
    if(!msg){box(0,0,128,9,0);["JACK","DOES","HEAD","BY"].forEach((t,c)=>text(t,mid(t,c),0))}
    S.set.forEach((q,j)=>{const y=11+j*9;[String(j+1),SAY[q.to],whom(q)==="ALL"?"ALL":String(q.head+1),amt(q)].forEach((t,c)=>text(t,mid(t,c),y));if(j===S.jack1)flip(0,y-1,128,9)});
    const q=S.set[S.jack1],plain=q.to==="oct"||q.to==="dir"||q.to==="trig",a=Math.abs(q.amt)<.02?0:q.amt,l=Math.round(a*62);for(let k=1;k<128;k+=3)dot(k,50);if(!plain){box(63,48,1,5);if(l)box(l>0?64:64+l,49,Math.abs(l),3)}
-   if((plain||a)&&S.jack[S.jack1]!=="off")box(63+Math.round(v.sig[S.jack1]*(plain?1:a)*61)-1,47,3,7);
+   if((plain||a)&&alive(S.jack1))box(63+Math.round(v.sig[S.jack1]*(plain?1:a)*61)-1,47,3,7);
    const t=v.rec?"REC "+tell(L):v.waiting?"WAITING FOR SOUND":FULL[q.to]+" "+whom(q);text(t,Math.floor((128-t.length*6)/2)+1,56)}}
  paint()}
 let last=performance.now();const dl=new Float32Array(4800),dr=new Float32Array(4800);

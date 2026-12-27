@@ -51,6 +51,7 @@ struct State // what the screen and the controls can see
     const char* note = "";
     struct { double pos, z; } set[kHeads] = {};
     struct { double start, end, at; bool playing; } heads[kHeads] = {};
+    struct { double pos, z, pitch, pan, colour, space; bool back; } jacked[kHeads] = {}; // where the knobs are, with what the jacks do to them
     double setting[2] = { .5, .5 }; // the effects' settings, with what the jacks do to them
 };
 
@@ -357,14 +358,12 @@ private:
     }
 
     // ---- where a head plays
-    void aim (int i)
+    struct Jacked { double pos, z, pitch, vol, pan, wet, colour; };
+    Jacked jacked (int i) const // where a head's knobs are, with what the jacks do to them. The sound uses it, and so does the screen
     {
-        if (! len) return;
-        auto& h = heads[i];
-        const double least = std::min (len, 256);
-        double pos = h.set.pos, z = h.set.z, pitch = h.set.pitch, vol = h.vol, pan = h.set.pan;
-        h.gain = gainOf (h.vol);
-        double wet = h.set.space, colour = h.set.colour;
+        const auto& h = heads[i];
+        const double small = len ? std::min (len, 256) / (double) len : 0;
+        double pos = h.set.pos, z = h.set.z, pitch = h.set.pitch, vol = h.vol, pan = h.set.pan, wet = h.set.space, colour = h.set.colour;
         for (int j = 0; j < kHeads; ++j)
         {
             const auto& d = does[j];
@@ -373,16 +372,25 @@ private:
             switch (d.to)
             {
             case Target::pos: pos = fold (pos + m, 0, 1 - z); break;
-            case Target::size: z = keep (z * std::pow (2., m * 4), least / len, 1 - pos); break;
+            case Target::size: z = keep (z * std::pow (2., m * 4), small, 1 - pos); break;
             case Target::pitch: pitch = keep (pitch + 24 * m, -24, 24); break;
             case Target::volts: pitch = keep (pitch + 12 * kFullVolts * jack[j], -48, 48); break;
-            case Target::vol: h.gain = gainOf (vol = keep (vol + m, 0, 1)); break;
+            case Target::vol: vol = keep (vol + m, 0, 1); break;
             case Target::pan: pan = keep (pan + 2 * m, -1, 1); break;
             case Target::space: wet = keep (wet + m, 0, 1); break;
             case Target::colour: colour = keep (colour + m, 0, 1); break;
             default: break;
             }
         }
+        return { pos, z, pitch, vol, pan, wet, colour };
+    }
+    void aim (int i)
+    {
+        if (! len) return;
+        auto& h = heads[i];
+        const double least = std::min (len, 256);
+        const auto [pos, z, pitch, vol, pan, wet, colour] = jacked (i);
+        h.gain = gainOf (vol);
         const double x = (pan + 1) * M_PI / 4;
         h.toL = pan != 0 ? (float) (std::cos (x) * M_SQRT2) : 1;
         h.toR = pan != 0 ? (float) (std::sin (x) * M_SQRT2) : 1;
@@ -754,6 +762,8 @@ private:
             s.jack[i] = jack[i];
             s.set[i] = { h.set.pos, h.set.z };
             s.heads[i] = { h.start, h.end, h.at, h.active };
+            const auto j = jacked (i);
+            s.jacked[i] = { j.pos, j.z, j.pitch, j.pan, j.colour, j.wet, h.back };
         }
         for (int q = 0; q < 2; ++q) s.setting[q] = moved[q];
     }
