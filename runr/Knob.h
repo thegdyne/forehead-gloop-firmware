@@ -2,6 +2,7 @@
 // It works out how fast it is being turned, and sees to it that a press never nudges what it sets.
 #pragma once
 #include "Firmware.h"
+#include <algorithm>
 #include <cstdlib>
 
 namespace runr
@@ -9,6 +10,10 @@ namespace runr
 class Knob
 {
 public:
+    // How far one count of the module's own knobs goes, from the milliseconds since the last. There are about 24 in a turn: two a second is the
+    // smallest step, and a spin covers ground
+    static double stride (unsigned between) { return std::clamp (500. / std::max (1u, between), 1., 8.); }
+
     double perCount = 1; // how far one count goes. A knob with clicks has few counts in a turn, so it needs more
 
     void count (int n) { waiting += n; } // clockwise is more

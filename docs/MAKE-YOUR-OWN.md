@@ -42,7 +42,7 @@ scripts/gloop.sh mine
 
 The same folder becomes a `.bin` for the Gloop. The first time, it fetches the compiler and [libDaisy](https://github.com/electro-smith/libDaisy), so that takes longer. Then it does three things:
 
-1. **Compares it with its sketch,** if it has one and a `match` folder like ForeHead's.
+1. **Compares it with its sketch,** if it has one and a `match` folder like ForeHead's. ForeHead's also has [`hands.cpp`](../firmware/forehead/match/hands.cpp), which turns every knob on every page the way a hand does: turning one way never goes back on itself, it gets to both ends, and letting go changes nothing. Worth copying.
 2. **Makes the `.bin`,** and stops if it doesn't fit.
 3. **Plays it on an imitation of the board,** and works out how much of the processor each sound needs.
 

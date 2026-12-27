@@ -243,7 +243,7 @@ $("mod").insertAdjacentHTML("beforeend",[0,1,2,3].map(i=>clicker(i)+pot(i)).join
 const secs=()=>view.total/RATE;
 const tell=s=>s>=60?Math.floor(s/60)+":"+(Math.floor(s%60*100+1e-4)/100).toFixed(2).padStart(5,"0"):s>=1||s===0?s.toFixed(2)+"S":Math.round(s*1000)+"MS";
 const angle=[0,0,0,0],part=[0,0,0,0];
-const steps=(i,d)=>{part[i]+=d;const n=Math.trunc(part[i]);part[i]-=n;return n};
+const steps=(i,d)=>{if(part[i]*d<0)part[i]=0;part[i]+=d;const n=Math.trunc(part[i]);part[i]-=n;return n};
 const cents=p=>(p>0?"+":"")+p;
 const where=p=>{const n=Math.round(Math.abs(p)*100);return n<2?["BOTH",""]:[p<0?"A":"B",n>99?"ONLY":n+"%"]};
 const moving=q=>S.set.some((t,i)=>to[i].to===(q?"sset":"cset")&&Math.abs(t.amt)>=.02&&alive(i));

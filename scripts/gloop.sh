@@ -16,12 +16,12 @@ mkdir -p build "$downloads"
 rm -f "$file" "$report" # so an old one is never taken for this one
 stop() { echo "NOT READY: $1. There is no file to flash." | tee -a "$report"; exit 1; }
 { echo "$name, $(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)$([ -z "$(git status --porcelain 2>/dev/null)" ] || echo ", with changes"), $(date '+%Y-%m-%d %H:%M')"; echo; } | tee "$report"
-echo "1 of 3: does it do what the sketch does?"
+echo "1 of 3: does it do what the sketch does, and do the knobs behave?"
 how=0
 scripts/check-sketch.sh "$name" 2>&1 | tee -a "$report" || how=${PIPESTATUS[0]}
 case $how in
   0) ;;
-  1) stop "the firmware and its sketch don't do the same thing" ;;
+  1) stop "it doesn't do what its sketch does, or a knob misbehaves" ;;
   *) stop "the check against the sketch couldn't do its job, so nothing is known about the firmware" ;;
 esac
 echo

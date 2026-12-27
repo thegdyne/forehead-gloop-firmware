@@ -216,9 +216,6 @@ private:
 Kept kept;
 Glass glass;
 runr::Screen words;
-
-// How far one click of the knob goes. It has about 24 in a turn: two a second is the smallest step, and a spin covers ground
-double stride (uint32_t between) { return std::clamp (500. / std::max (1u, (unsigned) between), 1., 8.); }
 } // namespace
 
 void* operator new (size_t n) { return hand (n); }
@@ -285,7 +282,7 @@ int main()
             const float v = level (potAt[i]);
             pots[i] += (v - pots[i]) * .3f;
             firmware->pot (i, pots[i] < .004f ? 0 : pots[i] > .996f ? 1 : pots[i]);
-            knobs[i].perCount = stride (turnedAt[i]);
+            knobs[i].perCount = runr::Knob::stride (turnedAt[i]);
             knobs[i].count (turned[i].exchange (0));
             for (int n = presses[i].exchange (0); n > 0; --n) knobs[i].press();
             knobs[i].tick (*firmware, i, ms);

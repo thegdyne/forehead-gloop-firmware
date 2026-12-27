@@ -352,6 +352,10 @@ public:
     int stepNow() const { return step; }  // 0 size, 1 position, 2 pitch, 3 direction
     int pageNow() const { return page; }  // 0 playing, 1 jacks, 2 outputs, 3 colour, 4 space
     int effectNow (int q) const { return effect[q].type; } // of Colour, 0, or Space, 1
+    const auto& effectSet (int q) const { return effect[q]; }
+    int jackNow() const { return lit; }     // the one the Jacks page is changing
+    int levelNow() const { return decibels; } // how loud a sound has to be to start a recording
+    bool usesLevel() const { return useThreshold; }
 
     static constexpr const char* pageNames[] = { "PLAYING", "JACKS", "OUTPUTS", "COLOUR", "SPACE" };
 
@@ -392,6 +396,7 @@ private:
     }
     int steps (int i, double by)
     {
+        if (part[i] * by < 0) part[i] = 0; // turning back starts from fresh, so it takes as far as it did to get there
         part[i] += by;
         const int n = (int) part[i];
         part[i] -= n;
