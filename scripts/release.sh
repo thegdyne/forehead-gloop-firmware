@@ -31,6 +31,7 @@ fi
 [ -z "$(git status --porcelain)" ] || { echo "error: there are changes here that aren't committed" >&2; exit 1; }
 git fetch -q origin
 [ -n "$(git branch -r --contains "$commit")" ] || { echo "error: this commit isn't on GitHub yet. Push it first" >&2; exit 1; }
+ssh "$LINUX" true || { echo "error: can't reach $LINUX. Is it on, and is that its name?" >&2; exit 1; }
 rm -rf build/release
 echo "==> 1 of 4: ForeHead for the real Gloop"
 scripts/gloop.sh forehead

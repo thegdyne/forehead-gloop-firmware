@@ -2,6 +2,8 @@
 
 ForeHead was made in three steps, and the same three work for anything else: draw it in a browser, play it on a computer, then put it on the module. Each step finds different faults, and each is quicker than the one after it.
 
+This is how we did it, shared in case it helps. It isn't a supported product, and you can use as much or as little of it as you like. The Gloop is built on Electrosmith's Daisy Seed, so [Daisy's own guides and tools](https://docs.daisy.audio/tutorials/cpp-dev-env/) work for it too.
+
 You need a Mac or Linux with git and a C++ compiler. On a Mac, `xcode-select --install` gets both. Then:
 
 ```bash
@@ -46,7 +48,7 @@ The same folder becomes a `.bin` for the Gloop. The first time, it fetches the c
 
 If all of that passes, `mine-gloop.bin` is in your Downloads folder, with a `.txt` of what was found. If anything fails there is no file to flash, and it says why.
 
-You can drop that `.bin` on Runr as well, to hear the very file before it goes anywhere near the module. Then flash it over USB, the same way as the Cutlasses firmware: [their page](https://github.com/cutlasses/GloopResources) has the instructions.
+You can drop that `.bin` on Runr as well, to hear the very file before it goes anywhere near the module. Then flash it over USB, the same way as the Cutlasses firmware: [their page](https://github.com/cutlasses/GloopResources) has the instructions. The tool for it is Daisy's, the [web programmer](https://flash.daisy.audio).
 
 ## What the module is stricter about
 
